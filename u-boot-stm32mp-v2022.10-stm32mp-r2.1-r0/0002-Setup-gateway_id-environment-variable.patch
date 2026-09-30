@@ -1,0 +1,69 @@
+From 970b851c944de3f7e06453a2f242da495a92d020 Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@inter.ikea.com>
+Date: Wed, 31 Jul 2024 14:17:21 +0200
+Subject: [PATCH] Setup gateway_id environment variable
+
+Reference ticket: HSPP-6723
+---
+ arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c | 33 +++++++++++++++++++++
+ 1 file changed, 33 insertions(+)
+
+diff --git a/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c b/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
+index e6aa493c348..395086b46cd 100644
+--- a/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
++++ b/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
+@@ -7,6 +7,7 @@
+ 
+ #include <common.h>
+ #include <env.h>
++#include <fs.h>
+ #include <log.h>
+ #include <asm/io.h>
+ #include <asm/arch/bsec.h>
+@@ -376,11 +377,43 @@ static void get_reset_reason(void)
+ 	env_set("reset_reason", buf);
+ }
+ 
++static int setup_gateway_id(void)
++{
++	char gateway_id[20] = {0};
++	loff_t fileSize = 0;
++	int ret;
++
++	ret = fs_set_blk_dev("mmc", "1:f", FS_TYPE_ANY);
++	if (ret == 0) {
++		ret = fs_size("/gwid/hostname", &fileSize);
++
++		if (ret == 0 && fileSize > sizeof(gateway_id) - 1)
++			ret = -EINVAL;
++	}
++
++	if (ret == 0)
++		ret = fs_set_blk_dev("mmc", "1:f", FS_TYPE_ANY);
++
++	if (ret == 0) {
++		loff_t actualRead = 0;
++		/* We do not read the last character because it is a newline character */
++		ret = fs_read("/gwid/hostname", (ulong)gateway_id, 0, fileSize-1, &actualRead);
++	}
++
++	if (ret == 0) {
++		printf("Read gateway id %s\n", gateway_id);
++		env_set("gateway_id", gateway_id);
++	}
++
++	return ret;
++}
++
+ /* weak function called in arch_misc_init */
+ void stm32mp_misc_init(void)
+ {
+ 	setup_soc_type_pkg_rev();
+ 
++	setup_gateway_id();
+ 	get_longpress_ponkey();
+ 	get_reset_reason();
+ }
+-- 
+2.40.1
+

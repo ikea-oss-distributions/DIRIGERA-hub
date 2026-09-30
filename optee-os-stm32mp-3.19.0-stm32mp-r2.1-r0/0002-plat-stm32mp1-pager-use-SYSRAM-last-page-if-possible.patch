@@ -1,0 +1,33 @@
+From 473a8eb883222c74f5defa2941c1fb07bbff6800 Mon Sep 17 00:00:00 2001
+From: Etienne Carriere <etienne.carriere@st.com>
+Date: Wed, 14 Jan 2026 14:47:22 +0100
+Subject: [PATCH 2/2] plat-stm32mp1: pager use SYSRAM last page if possible
+
+Update stm32mp1 with pager TZSRAM size to use SYSRAM last page
+now that pager implementation issue pager pageable boundary is
+addressed.
+
+Signed-off-by: Etienne Carriere <etienne.carriere@foss.st.com>
+Acked-by: Jens Wiklander <jens.wiklander@linaro.org>
+[etienne: ported from commit 932059bfed12a8024a995894a1c1c7ef86e9c1c1]
+Signed-off-by: Etienne Carriere <etienne.carriere@st.com>
+---
+ core/arch/arm/plat-stm32mp1/conf.mk | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/core/arch/arm/plat-stm32mp1/conf.mk b/core/arch/arm/plat-stm32mp1/conf.mk
+index 0b6f4548e3..78d080b3e2 100644
+--- a/core/arch/arm/plat-stm32mp1/conf.mk
++++ b/core/arch/arm/plat-stm32mp1/conf.mk
+@@ -286,7 +286,7 @@ CFG_DRAM_BASE    ?= 0xc0000000
+ CFG_DRAM_SIZE    ?= 0x40000000
+ ifeq ($(CFG_STM32MP15)-$(CFG_WITH_PAGER),y-y)
+ CFG_TZSRAM_START ?= 0x2ffc0000
+-CFG_TZSRAM_SIZE  ?= 0x0003f000
++CFG_TZSRAM_SIZE  ?= 0x00040000
+ endif #CFG_STM32MP15 && CFG_WITH_PAGER
+ CFG_TZDRAM_SIZE  ?= 0x02000000
+ CFG_TZDRAM_START ?= ($(CFG_DRAM_BASE) + $(CFG_DRAM_SIZE) - $(CFG_TZDRAM_SIZE))
+-- 
+2.34.1
+

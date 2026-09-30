@@ -1,0 +1,11 @@
+0001-v2.8-stm32mp-r2.patch -p1
+0002-v2.8-stm32mp-r2.1.patch -p1
+0001-add-logs-for-demo-purpose.patch -p1
+0003-print-build-flavor.patch -p1
+0004-remove-gpioz-bank-dependency.patch -p1
+0005-adding-support-for-configuring-keys-in-device-tree.patch -p1
+0006-TF-A-to-not-panic-if-MP-area-has-broken-ECC.patch -p1
+0007-switch-slot-if-verity-fails.patch -p1
+0008-use-mmc-LUN-to-determine-which-slot-to-boot.patch -p1
+0009-implement-legacy-bootcount-handling.patch -p1
+0010-watchdog-status-message-during-bootup.patch -p1

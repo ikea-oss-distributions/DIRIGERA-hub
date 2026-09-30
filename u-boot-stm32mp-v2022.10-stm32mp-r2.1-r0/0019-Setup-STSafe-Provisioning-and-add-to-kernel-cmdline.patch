@@ -1,0 +1,110 @@
+From 2d926241e6e606209aa55c906072703962fa1dd9 Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@inter.ikea.com>
+Date: Tue, 6 Aug 2024 12:10:49 +0200
+Subject: [PATCH] Add provision_stsafe to cmdline
+
+Add provisioning info on kernel cmdline if ST-Safe is unprovisioned.
+
+Reference ticket: HSPP-3637
+---
+ arch/arm/mach-stm32mp/include/mach/stm32.h  |  1 +
+ arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c | 54 +++++++++++++++++++++
+ include/config_distro_bootcmd.h             |  1 +
+ 3 files changed, 56 insertions(+)
+
+diff --git a/arch/arm/mach-stm32mp/include/mach/stm32.h b/arch/arm/mach-stm32mp/include/mach/stm32.h
+index 22b3a77cb7c..c72c2e69c3f 100644
+--- a/arch/arm/mach-stm32mp/include/mach/stm32.h
++++ b/arch/arm/mach-stm32mp/include/mach/stm32.h
+@@ -195,6 +195,7 @@ enum forced_boot_mode {
+ #define BSEC_OTP_PKG			16
+ #define BSEC_OTP_MAC			57
+ #define BSEC_OTP_BOARD			59
++#define BSEC_OTP_MP				65
+ #define BSEC_OTP_WIFI			69
+ #define BSEC_OTP_FACTORY_HASH	71
+ #endif
+diff --git a/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c b/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
+index 4ffbb8ab120..0c7644bb98b 100644
+--- a/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
++++ b/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
+@@ -531,6 +531,59 @@ static int setup_secure_device(void) {
+ 	return 0;
+ }
+ 
++static int check_stsafe_provisioning(void)
++{
++	struct udevice *dev;
++	u32 otp[4];
++	int ret;
++	bool provision = true;
++	u32 buf[4] = {0};
++
++	ret = uclass_get_device_by_driver(UCLASS_MISC,
++					  DM_DRIVER_GET(stm32mp_bsec),
++					  &dev);
++	if (ret)
++		return ret;
++
++	ret = misc_read(dev, STM32_BSEC_SHADOW(BSEC_OTP_MP),
++			otp, sizeof(otp));
++	if (ret < 0)
++		return ret;
++
++	/*
++	 * If otp is all zeros then no master password is fused and therefore
++	 * no provisioning should be attempted.
++	 */
++
++	if (!memcmp(otp, buf, sizeof(otp))) {
++		printf("No master password written, don't provision.\n");
++		return 0;
++	}
++
++	/* Broken master password looks like this:
++	 * ffffffef ffffffff fffffeff fffffeff
++	 * or
++	 * ffffffff ffffffff ffffffff ffffffff
++	 * If any other pattern is detected assume we need to provision
++	 */
++	buf[0] = 0xffffffef;
++	buf[1] = 0xffffffff;
++	buf[2] = 0xfffffeff;
++	buf[3] = 0xfffffeff;
++	if (!memcmp(otp, buf, sizeof(otp)))
++		provision = false;
++
++	memset(buf, 0xff, sizeof(buf));
++	if (!memcmp(otp, buf, sizeof(otp)))
++		provision = false;
++
++	/* ST-Safe needs to be unlocked and provisioned */
++	if (provision)
++		env_set("provision_stsafe", "provision_stsafe");
++
++	return 0;
++}
++
+ /* weak function called in arch_misc_init */
+ void stm32mp_misc_init(void)
+ {
+@@ -543,4 +596,5 @@ void stm32mp_misc_init(void)
+ 	setup_wifi_mac_address();
+ 	setup_factory_rootfs_hash();
+ 	setup_secure_device();
++	check_stsafe_provisioning();
+ }
+diff --git a/include/config_distro_bootcmd.h b/include/config_distro_bootcmd.h
+index 2db5f0d0372..351e9415853 100644
+--- a/include/config_distro_bootcmd.h
++++ b/include/config_distro_bootcmd.h
+@@ -568,6 +568,7 @@
+ 			"${wifimac} "                                         \
+ 			"${factory_hash} "                                    \
+ 			"${cmdline_secure} "                                  \
++			"${provision_stsafe} "                                \
+ 			"${factory_reset} \0"                                 \
+ 
+ #endif  /* _CONFIG_CMD_DISTRO_BOOTCMD_H */
+-- 
+2.40.1

@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+/*
+ * Copyright © Inter IKEA Systems B.V. 2026. All Rights Reserved.
+ * Copyright (C) STMicroelectronics 2019 - All Rights Reserved
+ * Author: Alexandre Torgue <alexandre.torgue@st.com> for STMicroelectronics.
+ */
+
+#include "stm32gw20-evx.dtsi"
+#include "stm32gw20-wdt.dtsi"
+
+&pinctrl {
+	i2c6_pins_a: i2c6-0 {
+		pins1 {
+			pinmux = <STM32_PINMUX('A', 11, AF2)>,    /* I2C6_SCL */
+					 <STM32_PINMUX('A', 12, AF2)>;    /* I2C6_SDA */
+			bias-disable;
+			drive-open-drain;
+			slew-rate = <0>;
+		};
+
+		pins2 {
+			pinmux = <STM32_PINMUX('F', 11, GPIO)>;   /* RESET */
+			drive-push-pull;
+			output-high;
+		};
+	};
+};
+
+&i2c6 {
+	compatible = "st,stm32mp15-i2c-non-secure";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c6_pins_a>;
+	i2c-scl-rising-time-ns = <86>;
+	i2c-scl-falling-time-ns = <2>;
+	clock-frequency = <400000>;
+	status = "okay";
+	/delete-property/dmas;
+	/delete-property/dma-names;
+
+	stsafe: stsafe_a {
+		compatible = "st,stsafe-a";
+		reg = <0x20>;
+		status = "okay";
+	};
+};

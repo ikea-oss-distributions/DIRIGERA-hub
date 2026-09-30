@@ -1,0 +1,38 @@
+From 263847b8a356835400010e7dc2ba13693f4d9d84 Mon Sep 17 00:00:00 2001
+From: avishad verma <avishad.verma@infineon.com>
+Date: Tue, 9 Jan 2024 06:23:42 -0600
+Subject: [PATCH 289/312] brcmfmac: Unexpected failure errors are seen during
+ driver load
+
+While insmod FW Control switch from Bootloader to RAM.
+During this transition console buffer address is not valid.
+Skip reading console logs if address is 0.
+
+
+Signed-off-by: avishad verma <avishad.verma@infineon.com>
+---
+ drivers/net/wireless/broadcom/brcm80211/brcmfmac/sdio.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/sdio.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/sdio.c
+index 45ea5386fe6e..5ab8bf2653ac 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/sdio.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/sdio.c
+@@ -3511,6 +3511,14 @@ static int brcmf_sdio_readconsole(struct brcmf_sdio *bus)
+ 
+ 	/* Read the console buffer */
+ 	addr = le32_to_cpu(c->log_le.buf);
++
++	/* During FW Control Switch from Bootloader to Ram
++	 * Console address read will return all 0's which is not a valid.
++	 * when we try to access 0 ram address we are getting SDIO error.
++	 */
++	if (addr == 0)
++		return 0;
++
+ 	rv = brcmf_sdiod_ramrw(bus->sdiodev, false, addr, c->buf, c->bufsize);
+ 	if (rv < 0)
+ 		return rv;
+-- 
+2.17.1
+

@@ -1,0 +1,9 @@
+0026-src-boot-efi-efi-string.c-define-wchar_t-from-__WCHA.patch -p1
+0025-systemctl-explicitly-cast-the-constants-to-uint64_t.patch -p1
+0002-binfmt-Don-t-install-dependency-links-at-install-tim.patch -p1
+0008-implment-systemd-sysv-install-for-OE.patch -p1
+0004-Move-sysusers.d-sysctl.d-binfmt.d-modules-load.d-to-.patch -p1
+0001-shared-creds-util-return-0-for-missing-creds-in-read.patch -p1
+0050-timesyncd-Use-recvmsg-instead-of-recvmsg_safe.patch -p1
+0001-Let-datad-user-have-read-permissions-to-coredumps.patch -p1
+0002-Remove-checking-not-needed-rules-files-from-meson-sc.patch -p1

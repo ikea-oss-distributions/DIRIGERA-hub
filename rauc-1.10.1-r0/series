@@ -1,0 +1,3 @@
+0001-support-bin-extension.patch -p1
+0001-Mandatory-slots-verification.patch -p1
+0002-Add-verity-and-stm32-file-format-support.patch -p1

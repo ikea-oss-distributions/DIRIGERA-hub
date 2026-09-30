@@ -1,0 +1,25 @@
+From cb4c17ef3f69271c8e7f1c207e8df2173b4be52e Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@inter.ikea.com>
+Date: Wed, 19 Nov 2025 14:23:59 +0100
+Subject: [PATCH] watchdog status message during bootup
+
+---
+ drivers/st/iwdg/stm32_iwdg.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/st/iwdg/stm32_iwdg.c b/drivers/st/iwdg/stm32_iwdg.c
+index 8ec88beea3..09c1ebfece 100644
+--- a/drivers/st/iwdg/stm32_iwdg.c
++++ b/drivers/st/iwdg/stm32_iwdg.c
+@@ -128,7 +128,7 @@ int stm32_iwdg_init(void)
+ 			continue;
+ 		}
+ 
+-		VERBOSE("IWDG%u found, %ssecure\n", idx + 1U,
++		INFO("IWDG%u found, %ssecure\n", idx + 1U,
+ 			((dt_info.status & DT_NON_SECURE) != 0) ?
+ 			"non-" : "");
+ 
+-- 
+2.40.1
+

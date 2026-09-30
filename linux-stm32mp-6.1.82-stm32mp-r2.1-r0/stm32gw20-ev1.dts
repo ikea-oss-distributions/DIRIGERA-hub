@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+/*
+ * Copyright © Inter IKEA Systems B.V. 2026. All Rights Reserved.
+ * Copyright (C) STMicroelectronics 2019 - All Rights Reserved
+ * Author: Alexandre Torgue <alexandre.torgue@st.com> for STMicroelectronics.
+ */
+
+#include "stm32gw20-evx.dtsi"
+
+/ {
+	aliases {
+		rtc0 = &rtc2;
+	};
+};
+
+&pinctrl {
+	i2c6_pins_a: i2c6-0 {
+		pins {
+			pinmux = <STM32_PINMUX('A', 11, AF2)>,    /* I2C6_SCL */
+				 <STM32_PINMUX('A', 12, AF2)>;        /* I2C6_SDA */
+			bias-disable;
+			drive-open-drain;
+			slew-rate = <0>;
+		};
+
+		pins2 {
+			pinmux = <STM32_PINMUX('F', 11, GPIO)>;   /* RESET */
+			drive-push-pull;
+			output-high;
+		};
+	};
+
+	i2c6_sleep_pins_a: i2c6-sleep-0 {
+		pins {
+			pinmux = <STM32_PINMUX('A', 11, ANALOG)>, /* I2C6_SCL */
+				 <STM32_PINMUX('A', 12, ANALOG)>;     /* I2C6_SDA */
+		};
+
+		pins2 {
+			pinmux = <STM32_PINMUX('F', 11, ANALOG)>; /* RESET */
+		};
+	};
+};
+
+/* I2C4 RTC Epson rx-8130 */
+&i2c4 {
+	/*RX-8130*/
+	rtc2: rtc@32 {
+		compatible = "epson,rx8130";
+		reg = <0x32>;
+		interrupt-parent = <&gpiod>;
+		interrupts = <8>;
+	};
+};
+
+/* I2C6 MFI Apple authenticator */
+&i2c6 {
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&i2c6_pins_a>;
+	pinctrl-1 = <&i2c6_sleep_pins_a>;
+	i2c-scl-rising-time-ns = <86>;
+	i2c-scl-falling-time-ns = <2>;
+	clock-frequency = <400000>;
+	status = "okay";
+};

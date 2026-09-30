@@ -1,0 +1,26 @@
+From 3cfd0896374c92f5979547f1e7857767e65b6f2e Mon Sep 17 00:00:00 2001
+From: Ian Lin <ian.lin@infineon.com>
+Date: Mon, 22 Jan 2024 03:02:26 -0600
+Subject: [PATCH 235/312] brcmfmac: fix wrong NULL check in msgbuf_rx
+
+Signed-off-by: Ian Lin <ian.lin@infineon.com>
+---
+ drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+index 904af7899811..de4b2c9c6129 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -826,7 +826,7 @@ static void brcmf_msgbuf_rx(struct brcmf_msgbuf *msgbuf)
+ 
+ 	while ((skb = skb_dequeue(&msgbuf->rx_data_q))) {
+ 		ifp = netdev_priv(skb->dev);
+-		if (!ifp)
++		if (ifp)
+ 			brcmf_netif_rx(ifp, skb);
+ 	}
+ }
+-- 
+2.17.1
+

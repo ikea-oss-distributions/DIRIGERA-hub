@@ -1,0 +1,43 @@
+From d978958a49f5c2a9c6b979e5da3cef790a874d9a Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@sigma.se>
+Date: Mon, 15 Jan 2024 12:42:32 +0100
+Subject: [PATCH] i
+
+---
+ plat/st/stm32mp1/bl2_plat_setup.c | 4 ++++
+ plat/st/stm32mp1/platform.mk      | 4 ++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/plat/st/stm32mp1/bl2_plat_setup.c b/plat/st/stm32mp1/bl2_plat_setup.c
+index 2b9233a110..58b47668e9 100644
+--- a/plat/st/stm32mp1/bl2_plat_setup.c
++++ b/plat/st/stm32mp1/bl2_plat_setup.c
+@@ -373,6 +373,10 @@ void bl2_el3_plat_arch_setup(void)
+ 		NOTICE("Model: %s\n", board_model);
+ 	}
+ 
++#if defined BUILD_FLAVOR
++	NOTICE("Build flavor: %s\n", __XSTRING(BUILD_FLAVOR));
++#endif
++
+ 	stm32mp_print_boardinfo();
+ 
+ 	if (boot_context->auth_status != BOOT_API_CTX_AUTH_NO) {
+diff --git a/plat/st/stm32mp1/platform.mk b/plat/st/stm32mp1/platform.mk
+index 4aea9be1e3..70052687e7 100644
+--- a/plat/st/stm32mp1/platform.mk
++++ b/plat/st/stm32mp1/platform.mk
+@@ -18,6 +18,10 @@ STM32MP_CRYPTO_ROM_LIB	?=	0
+ # Default Device tree
+ DTB_FILE_NAME		?=	stm32mp157c-ev1.dtb
+ 
++ifneq ($(BUILD_FLAVOR),)
++TF_CFLAGS		+= -DBUILD_FLAVOR=$(BUILD_FLAVOR)
++endif
++
+ STM32MP13		?=	0
+ STM32MP15		?=	0
+ 
+-- 
+2.27.0
+

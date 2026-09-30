@@ -1,0 +1,33 @@
+From f9912f7c92b722df87099d590bff2242cf0e0140 Mon Sep 17 00:00:00 2001
+From: JasonHuang <Jason.Huang2@infineon.com>
+Date: Mon, 6 Nov 2023 21:23:13 -0600
+Subject: [PATCH 202/312] brcmfmac: Fix DUT is vulnerable to key reinstallation
+ using random ANonce
+
+AP uses a random ANonce to resend M1 M3 during the 4-way handshake. Then,
+observed driver false detection as roming event.
+
+Add initial assoc reason check to avoid the false detection.
+
+Signed-off-by: JasonHuang <Jason.Huang2@infineon.com>
+---
+ drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+index 2eb2bc19fee8..902fba9e8e68 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -7201,7 +7201,8 @@ static bool brcmf_is_linkup(struct brcmf_cfg80211_vif *vif,
+ 		set_bit(BRCMF_VIF_STATUS_EAP_SUCCESS, &vif->sme_state);
+ 	if ((event == BRCMF_E_SET_SSID && status == BRCMF_E_STATUS_SUCCESS) ||
+ 	    (event == BRCMF_E_LINK && status == BRCMF_E_STATUS_SUCCESS &&
+-	    (e->flags & BRCMF_EVENT_MSG_LINK))) {
++	    ((e->reason != BRCMF_E_REASON_INITIAL_ASSOC) &&
++	    (e->flags & BRCMF_EVENT_MSG_LINK)))) {
+ 		brcmf_dbg(CONN, "Processing set ssid\n");
+ 		memcpy(vif->profile.bssid, e->addr, ETH_ALEN);
+ 		if (vif->profile.use_fwsup != BRCMF_PROFILE_FWSUP_PSK &&
+-- 
+2.17.1
+

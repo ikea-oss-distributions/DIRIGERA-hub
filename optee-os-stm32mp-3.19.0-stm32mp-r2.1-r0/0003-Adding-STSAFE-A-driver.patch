@@ -1,0 +1,498 @@
+From 6ca33668c90001c597d67d05169563aab72b7e5d Mon Sep 17 00:00:00 2001
+From: Benjamin Baratte <benjamin.baratte@st.com>
+Date: Mon, 9 Oct 2023 16:36:01 +0200
+Subject: [PATCH 3/5] Adding STSAFE-A driver
+
+---
+ core/arch/arm/dts/stm32mp157c-dk2.dts         |  16 ++
+ core/arch/arm/dts/stm32mp157f-dk2.dts         |  11 +
+ core/arch/arm/plat-stm32mp1/conf.mk           |   2 +-
+ .../plat-stm32mp1/drivers/stm32mp1_stsafe.c   | 264 +++++++-----------
+ core/arch/arm/plat-stm32mp1/pta/pta_stsafe.c  |   3 +-
+ 5 files changed, 134 insertions(+), 162 deletions(-)
+
+diff --git a/core/arch/arm/dts/stm32mp157c-dk2.dts b/core/arch/arm/dts/stm32mp157c-dk2.dts
+index 43252e8dd..2220ba269 100644
+--- a/core/arch/arm/dts/stm32mp157c-dk2.dts
++++ b/core/arch/arm/dts/stm32mp157c-dk2.dts
+@@ -30,6 +30,9 @@
+ 	huk_otp: huk-otp@f0 {
+ 		reg = <0xf0 0x10>;
+ 	};
++    stsafe_otp: stsafe_otp@104 {
++        reg = <0x104 0x10>;
++    };
+ };
+ 
+ &dsi {
+@@ -115,3 +118,16 @@
+ 	pinctrl-2 = <&usart2_idle_pins_c>;
+ 	status = "disabled";
+ };
++
++&i2c5 {
++    clock-frequency = <100000>;
++    status = "okay";
++
++    stsafe: stsafe_a {
++        compatible = "st,stsafe-a";
++        reg = <0x20>;
++        status = "disabled";
++        secure-status = "okay";
++    };
++};
++
+diff --git a/core/arch/arm/dts/stm32mp157f-dk2.dts b/core/arch/arm/dts/stm32mp157f-dk2.dts
+index 5d6d161bd..ac8c32fb6 100644
+--- a/core/arch/arm/dts/stm32mp157f-dk2.dts
++++ b/core/arch/arm/dts/stm32mp157f-dk2.dts
+@@ -50,3 +50,14 @@
+ 		DECPROT(STM32MP1_ETZPC_IWDG1_ID, DECPROT_S_RW, DECPROT_LOCK)
+ 	>;
+ };
++
++&i2c5 {
++    status = "okay";
++
++    stsafe: stsafe_a {
++        compatible = "st,stsafe";
++        reg = <0x20>;
++        status = "disabled";
++        secure-status = "okay";
++    };
++};
+diff --git a/core/arch/arm/plat-stm32mp1/conf.mk b/core/arch/arm/plat-stm32mp1/conf.mk
+index c8d7d8ee1..804a30c27 100644
+--- a/core/arch/arm/plat-stm32mp1/conf.mk
++++ b/core/arch/arm/plat-stm32mp1/conf.mk
+@@ -328,7 +328,7 @@ CFG_WDT_SM_HANDLER ?= $(CFG_STM32_IWDG)
+ ifeq ($(CFG_STSAFE),y)
+ $(call force,CFG_STM32_I2C,y)
+ $(call force,CFG_STM32_GPIO,y)
+-$(call force,CFG_STM32MP15_HUK,y)
++CFG_STM32MP15_HUK ?=y
+ endif
+ # Platform specific configuration
+ CFG_STM32MP_PANIC_ON_TZC_PERM_VIOLATION ?= y
+diff --git a/core/arch/arm/plat-stm32mp1/drivers/stm32mp1_stsafe.c b/core/arch/arm/plat-stm32mp1/drivers/stm32mp1_stsafe.c
+index 03da474f2..2b2e994fb 100644
+--- a/core/arch/arm/plat-stm32mp1/drivers/stm32mp1_stsafe.c
++++ b/core/arch/arm/plat-stm32mp1/drivers/stm32mp1_stsafe.c
+@@ -4,7 +4,7 @@
+  */
+ #include <drivers/stm32_i2c.h>
+ #include <drivers/stm32mp1_stsafe.h>
+-#include <drivers/stpmic1.h>
++#include <drivers/stm32_firewall.h>
+ #include <io.h>
+ #include <keep.h>
+ #include <kernel/delay.h>
+@@ -43,8 +43,24 @@
+ #define STSAFEA_LOCK_PASSWORD_OTP 0
+ #endif
+ 
++#define STSAFEA_COMPATIBILITY "st,stsafe-a"
++
++static struct i2c_handle_s *i2c_stsafe_handle;
++static uint32_t stsafe_i2c_addr;
++static int32_t stsafe_status = -1;
++
++
++
++
+ void stm32mp_get_stsafe(void);
+ void stm32mp_put_stsafe(void);
++static void stsafe_panic(const char *func, int value);
++
++static void stsafe_panic(const char *func, int value)
++{
++    EMSG("%s : %d", func, value);
++    panic();
++}
+ 
+ TEE_Result stsafe_getpassword(unsigned char *password)
+ {
+@@ -55,7 +71,7 @@ TEE_Result stsafe_getpassword(unsigned char *password)
+ 
+ 
+     /* get NVM mapping for stsafe_otp */
+-    ret = stm32_bsec_find_otp_in_nvmem_layout("stsafe_otp", &otp_id, &otp_bit_len);
++    ret = stm32_bsec_find_otp_in_nvmem_layout("stsafe_otp", &otp_id, NULL, &otp_bit_len);
+     if (ret != TEE_SUCCESS)
+     {
+         STSAFE_DRIVER_ERROR("%s : stsafe_otp not present in the otp layout %x\n", __func__, ret);
+@@ -90,7 +106,7 @@ TEE_Result stsafe_setpassword(unsigned char *password)
+     uint32_t data_v;
+ 
+     /* get NVM mapping for stsafe_otp */
+-    ret = stm32_bsec_find_otp_in_nvmem_layout("stsafe_otp", &otp_id, &otp_bit_len);
++    ret = stm32_bsec_find_otp_in_nvmem_layout("stsafe_otp", &otp_id, NULL, &otp_bit_len);
+     if (ret != TEE_SUCCESS)
+     {
+         STSAFE_DRIVER_ERROR("%s : stsafe_otp not present in the otp layout %x\n", __func__, ret);
+@@ -135,125 +151,59 @@ int stsafe_getpairing(unsigned char *keys, unsigned char *serial)
+     return ret;
+ }
+ 
+-struct i2c_handle_s i2c_handle;
+-static uint32_t stsafe_i2c_addr;
+ 
+-static int dt_get_stsafe_node(void *fdt)
++static TEE_Result init_stsafe_secure_state(void)
+ {
+-	static int node = -FDT_ERR_BADOFFSET;
+-
+-	if (node == -FDT_ERR_BADOFFSET)
+-		node = fdt_node_offset_by_compatible(fdt, -1, "st,stsafe");
+-
+-	return node;
+-}
++	TEE_Result res = TEE_SUCCESS;
++	const struct stm32_firewall_cfg sec_cfg[] = {
++		{ FWLL_SEC_RW | FWLL_MASTER(0) },
++		{ }, /* Null terminated */
++	};
+ 
+-static int dt_stsafe_status(void)
+-{
+-	void *fdt = get_embedded_dt();
++	res = stm32_firewall_check_access(i2c_stsafe_handle->base.pa,
++			0, sec_cfg);
+ 
+-	if (fdt) {
+-		int node = dt_get_stsafe_node(fdt);
++	if (!res)
++		stsafe_status = DT_STATUS_OK_SEC;
++	else
++		stsafe_status = DT_STATUS_OK_NSEC;
+ 
+-		if (node > 0)
+-			return _fdt_get_status(fdt, node);
+-	}
+-    STSAFE_DRIVER_ERROR("Stsafe Node not found\n");
+-	return -1;
++	return res;
+ }
+ 
+-static bool dt_stsafe_is_secure(void)
++static bool is_stsafe_secure(void)
+ {
+-	int status = dt_stsafe_status();
+-    STSAFE_DRIVER_MSG("Status = %u (%u)\n", status, DT_STATUS_OK_SEC);
+-	return ((unsigned)status == DT_STATUS_OK_SEC) &&
+-	       ((i2c_handle.dt_status & DT_STATUS_OK_SEC) == DT_STATUS_OK_SEC);
++	assert(stsafe_status != -1);
++	return stsafe_status == DT_STATUS_OK_SEC;
+ }
+ 
+-/*
+- * Get STSAFE and its I2C bus configuration from the device tree.
+- * Return 0 on success, negative on error, 1 if no STSAFE node is defined.
+- */
+-static int dt_stsafe_i2c_config(struct dt_node_info *i2c_info,
+-			     struct stm32_pinctrl **pinctrl,
+-			     size_t *pinctrl_count,
+-			     struct stm32_i2c_init_s *init)
++/* Return true if STSAFE is available, false if not found, panic on errors */
++static uint32_t initialize_stsafe_i2c(const void *fdt, int node)
+ {
+-	int stsafe_node;
+-	int i2c_node;
+-	void *fdt;
+-	const fdt32_t *cuint;
+-
+-	fdt = get_embedded_dt();
+-	if (!fdt)
+-		panic();
+-
+-	stsafe_node = dt_get_stsafe_node(fdt);
+-	if (stsafe_node < 0)
+-		panic();
+-
+-	cuint = fdt_getprop(fdt, stsafe_node, "reg", NULL);
+-	if (cuint == NULL) {
+-		return -FDT_ERR_NOTFOUND;
+-	}
+-
+-	stsafe_i2c_addr = fdt32_to_cpu(*cuint) << 1;
+-	if (stsafe_i2c_addr > UINT16_MAX) {
+-		return -FDT_ERR_BADVALUE;
+-	}
++	const fdt32_t *cuint = NULL;
++    cuint = fdt_getprop(fdt, node, "reg", NULL);
++    if (!cuint) {
++        EMSG("Stsafe-a configuration failed on reg property");
++        goto err;
++    }
+ 
+-	i2c_node = fdt_parent_offset(fdt, stsafe_node);
+-	if (i2c_node < 0) {
+-		return -FDT_ERR_NOTFOUND;
+-	}
++    stsafe_i2c_addr = fdt32_to_cpu(*cuint) << 1;
++    if (stsafe_i2c_addr > UINT16_MAX) {
++        EMSG("Stsafe-a configuration failed on i2c address translation");
++        goto err;
++    }
++    stm32mp_get_stsafe();
+ 
+-	_fdt_fill_device_info(fdt, i2c_info, i2c_node);
+-	if (!i2c_info->reg) {
+-		return -FDT_ERR_NOTFOUND;
+-	}
++    if (!stm32_i2c_is_device_ready(i2c_stsafe_handle, stsafe_i2c_addr, 1, 5))
++        goto err;
+ 
+-	return stm32_i2c_get_setup_from_fdt(fdt, i2c_node, init,
+-					    pinctrl, pinctrl_count);
++    stm32mp_put_stsafe();
++    return 1;
++err:
++    EMSG("I2C init failed");
++    return 0;
+ }
+ 
+-/* Return true if STSAFE is available, false if not found, panic on errors */
+-static bool initialize_stsafe_i2c(void)
+-{
+-	int ret = 0;
+-	struct dt_node_info i2c_info = { };
+-	struct i2c_handle_s *i2c = &i2c_handle;
+-	struct stm32_pinctrl *pinctrl = NULL;
+-	size_t pin_count = 0;
+-	struct stm32_i2c_init_s i2c_init = { };
+-
+-	ret = dt_stsafe_i2c_config(&i2c_info, &pinctrl, &pin_count, &i2c_init);
+-	if (ret < 0) {
+-		STSAFE_DRIVER_ERROR("I2C configuration failed %d", ret);
+-		panic();
+-	}
+-
+-	/* Initialize STSAFE I2C */
+-	i2c->base.pa = i2c_info.reg;
+-	i2c->base.va = (vaddr_t)phys_to_virt(i2c->base.pa, MEM_AREA_IO_SEC);
+-	assert(i2c->base.va);
+-	i2c->dt_status = i2c_info.status;
+-	i2c->clock = i2c_info.clock;
+-	i2c->i2c_state = I2C_STATE_RESET;
+-	i2c_init.own_address1 = stsafe_i2c_addr;
+-	i2c_init.analog_filter = true;
+-	i2c_init.digital_filter_coef = 0;
+-
+-	i2c->pinctrl = pinctrl;
+-	i2c->pinctrl_count = pin_count;
+-
+-	ret = stm32_i2c_init(i2c, &i2c_init);
+-	if (ret) {
+-		STSAFE_DRIVER_ERROR("I2C init 0x%" PRIxPA ": %d", i2c_info.reg, ret);
+-		panic();
+-	}
+-
+-	return true;
+-}
+ 
+ /*
+  * Automated suspend/resume at system suspend/resume is expected
+@@ -264,9 +214,9 @@ static TEE_Result stsafe_pm(enum pm_op op, uint32_t pm_hint __unused,
+ 			  const struct pm_callback_handle *pm_handle __unused)
+ {
+ 	if (op == PM_OP_SUSPEND)
+-		stm32_i2c_suspend(&i2c_handle);
++		stm32_i2c_suspend(i2c_stsafe_handle);
+ 	else
+-		stm32_i2c_resume(&i2c_handle);
++		stm32_i2c_resume(i2c_stsafe_handle);
+ 
+ 	return TEE_SUCCESS;
+ }
+@@ -275,12 +225,14 @@ DECLARE_KEEP_PAGER(stsafe_pm);
+ /* stm32mp_get/put_stsafe allows secure atomic sequences to use non secure STSAFE */
+ void stm32mp_get_stsafe(void)
+ {
+-	stm32_i2c_resume(&i2c_handle);
++	if (!is_stsafe_secure())
++		stm32_i2c_resume(i2c_stsafe_handle);
+ }
+ 
+ void stm32mp_put_stsafe(void)
+ {
+-	stm32_i2c_suspend(&i2c_handle);
++	if (!is_stsafe_secure())
++		stm32_i2c_suspend(i2c_stsafe_handle);
+ }
+ 
+ 
+@@ -289,19 +241,19 @@ int stsafe_write(unsigned char *pbuff, unsigned short size)
+     uint32_t retry = TIMEOUT_CMD_STSAFE / POLLING_STSAFE;
+     int32_t ret = 0;
+ 
+-    stm32_i2c_resume(&i2c_handle);
++    stm32mp_get_stsafe();
+ 
+     while (retry != 0){
+-        ret = stm32_i2c_master_transmit(&i2c_handle, stsafe_i2c_addr, pbuff, size, TIMEOUT_I2C_STSAFE);
++        ret = stm32_i2c_master_transmit(i2c_stsafe_handle, stsafe_i2c_addr, pbuff, size, TIMEOUT_I2C_STSAFE);
+         if (ret != 0){
+-            STSAFE_DRIVER_ERROR("Error = %x, i2c err = %x (I2C_ERROR_ACKF %x)", ret, i2c_handle.i2c_err, I2C_ERROR_ACKF);
+-            if (i2c_handle.i2c_err & I2C_ERROR_ACKF) {
++            STSAFE_DRIVER_ERROR("Error = %x, i2c err = %x (I2C_ERROR_ACKF %x)", ret, i2c_stsafe_handle->i2c_err, I2C_ERROR_ACKF);
++            if (i2c_stsafe_handle->i2c_err & I2C_ERROR_ACKF) {
+                 mdelay(POLLING_STSAFE);
+                 retry--;
+-                STSAFE_DRIVER_ERROR("STSAFE I2C ack error %x %x\n", ret, i2c_handle.i2c_err);
++                STSAFE_DRIVER_ERROR("STSAFE I2C ack error %x %x\n", ret, i2c_stsafe_handle->i2c_err);
+             } else {
+                 /* error on bus => abort */
+-                STSAFE_DRIVER_ERROR("Unknown error %x\n", i2c_handle.i2c_err);
++                STSAFE_DRIVER_ERROR("Unknown error %x\n", i2c_stsafe_handle->i2c_err);
+                 break;
+             }
+         }
+@@ -312,7 +264,7 @@ int stsafe_write(unsigned char *pbuff, unsigned short size)
+         }
+     }
+ 
+-    stm32_i2c_suspend(&i2c_handle);
++    stm32mp_put_stsafe();
+     return ret;
+ }
+ 
+@@ -322,13 +274,13 @@ int stsafe_read(unsigned char *pbuff, unsigned int *size, unsigned int expected)
+     uint32_t retry = TIMEOUT_CMD_STSAFE / POLLING_STSAFE;
+     uint16_t l_size;
+     int32_t ret;
+-    stm32_i2c_resume(&i2c_handle);
++    stm32mp_get_stsafe();
+ 
+     while (retry != 0){
+-        ret = stm32_i2c_master_receive(&i2c_handle, stsafe_i2c_addr, header, expected, TIMEOUT_I2C_STSAFE);
++        ret = stm32_i2c_master_receive(i2c_stsafe_handle, stsafe_i2c_addr, header, expected, TIMEOUT_I2C_STSAFE);
+         if (ret != 0) {
+-            STSAFE_DRIVER_ERROR("Error = %x, i2c err = %x (I2C_ERROR_ACKF %x)", ret, i2c_handle.i2c_err, I2C_ERROR_ACKF);
+-            if (i2c_handle.i2c_err & I2C_ERROR_ACKF) {
++            STSAFE_DRIVER_ERROR("Error = %x, i2c err = %x (I2C_ERROR_ACKF %x)", ret, i2c_stsafe_handle->i2c_err, I2C_ERROR_ACKF);
++            if (i2c_stsafe_handle->i2c_err & I2C_ERROR_ACKF) {
+                 /* acknowledge failed retry */
+                 mdelay(POLLING_STSAFE);
+                 retry--;
+@@ -358,7 +310,7 @@ int stsafe_read(unsigned char *pbuff, unsigned int *size, unsigned int expected)
+             *size = l_size;
+             if (*size != expected)
+             {
+-                ret = stm32_i2c_master_receive(&i2c_handle, stsafe_i2c_addr, pbuff, *size, TIMEOUT_I2C_STSAFE);
++                ret = stm32_i2c_master_receive(i2c_stsafe_handle, stsafe_i2c_addr, pbuff, *size, TIMEOUT_I2C_STSAFE);
+             /* command is ok if error here this is an hardware error then return -1 */
+                 if (ret != 0)
+                     *size = 0;
+@@ -368,57 +320,49 @@ int stsafe_read(unsigned char *pbuff, unsigned int *size, unsigned int expected)
+         *size = 0;
+     }
+ 
+-    stm32_i2c_suspend(&i2c_handle);
++    stm32mp_put_stsafe();
+     return ret;
+ }
+ 
+ 
+-#ifndef STSAFEA_REGISTER_SECURE
+-static void register_non_secure_stsafe(void)
++
++static TEE_Result initialize_stsafe(const void *fdt, int node)
+ {
+-	size_t n = 0;
++	init_stsafe_secure_state();
+ 
+-	/* Allow this function to be called when STPMIC1 not used */
+-	if (!i2c_handle.base.pa)
+-		return;
++	if (!initialize_stsafe_i2c(fdt,node)) {
++		STSAFE_DRIVER_ERROR("Secure STSAFE initialization failed\n");
++		stsafe_panic(__func__,10);
++	}
+ 
+-	for (n = 0; n < i2c_handle.pinctrl_count; n++)
+-		stm32mp_register_non_secure_gpio(i2c_handle.pinctrl[n].bank,
+-						 i2c_handle.pinctrl[n].pin);
++	register_pm_core_service_cb(stsafe_pm, NULL, "stm32_stsafe-a");
+ 
+-	stm32mp_register_non_secure_periph_iomem(i2c_handle.base.pa);
++	return TEE_SUCCESS;
+ }
+-#else
+-static void register_secure_stsafe(void)
++
++static TEE_Result stm32_stsafe_probe(const void *fdt, int node, const void *compat_data __unused)
+ {
+-	size_t n = 0;
++    TEE_Result res = TEE_SUCCESS;
++    
+ 
+-	for (n = 0; n < i2c_handle.pinctrl_count; n++)
+-		stm32mp_register_secure_gpio(i2c_handle.pinctrl[n].bank,
+-					     i2c_handle.pinctrl[n].pin);
++    res = i2c_dt_get_by_subnode(fdt, node, &i2c_stsafe_handle);
+ 
+-	stm32mp_register_secure_periph_iomem(i2c_handle.base.pa);
++    if (res)
++        return res;
++
++    res = initialize_stsafe(fdt, node);
++    return res;
+ }
+-#endif
+-static TEE_Result initialize_stsafe(void)
+-{
+-	if (!initialize_stsafe_i2c()) {
+-		STSAFE_DRIVER_ERROR("Secure STSAFE initialization failed\n");
+-		panic();
+-	}
+ 
+-	if (!dt_stsafe_is_secure()) {
+-		STSAFE_DRIVER_ERROR("Secure STSAFE not correctly defined in DT\n");
+-		panic();
+- 	}
+-#ifdef STSAFEA_REGISTER_SECURE
+-    register_secure_stsafe();
+-#else 
+-	register_non_secure_stsafe();
+-#endif
+-	stm32mp_put_stsafe();
++static const struct dt_device_match stm32_stsafe_match_table[] = {
++    { .compatible = STSAFEA_COMPATIBILITY, },
++    {},
++};
++
++DEFINE_DT_DRIVER(stm32_stsafe_dt_driver) = {
++    .name = "stm32_stsafe-a",
++    .match_table = stm32_stsafe_match_table,
++    .probe = stm32_stsafe_probe,
++};
+ 
+-	return TEE_SUCCESS;
+-}
+ 
+-driver_init(initialize_stsafe);
+diff --git a/core/arch/arm/plat-stm32mp1/pta/pta_stsafe.c b/core/arch/arm/plat-stm32mp1/pta/pta_stsafe.c
+index f645f93fd..c04dbf901 100644
+--- a/core/arch/arm/plat-stm32mp1/pta/pta_stsafe.c
++++ b/core/arch/arm/plat-stm32mp1/pta/pta_stsafe.c
+@@ -115,6 +115,7 @@ static TEE_Result stsafe_cmd(struct ts_session *s __unused,
+ {
+     int32_t ret = -1;
+     uint32_t size = 0;
++    uint8_t *data = NULL;
+ 	const uint32_t exp_param_types =
+ 		TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+                 TEE_PARAM_TYPE_MEMREF_INPUT,
+@@ -127,7 +128,7 @@ static TEE_Result stsafe_cmd(struct ts_session *s __unused,
+ 	if (param_types != exp_param_types)
+ 		return TEE_ERROR_BAD_PARAMETERS;
+ 
+-    uint8_t *data = (uint8_t *)params[1].memref.buffer;
++    data = (uint8_t *)params[1].memref.buffer;
+ 
+     if (*data == 0xFF)
+         EMSG("Error invalid data");
+-- 
+2.34.1
+

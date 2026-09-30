@@ -1,0 +1,130 @@
+From aca7ec74183015d605bc7d855a6d726005c7722c Mon Sep 17 00:00:00 2001
+From: WojciechJakubiszyn <wojciech.jakubiszyn.sigma.com>
+Date: Thu, 17 Feb 2022 00:08:00 +0100
+Subject: [PATCH 1/1] Implement legacy bootcount handling
+
+---
+ plat/st/stm32mp1/bl2_plat_setup.c           | 28 ++++++++++++++
+ plat/st/stm32mp1/include/stm32mp1_private.h |  3 ++
+ plat/st/stm32mp1/stm32mp1_private.c         | 42 +++++++++++++++++++++
+ 3 files changed, 73 insertions(+)
+
+diff --git a/plat/st/stm32mp1/bl2_plat_setup.c b/plat/st/stm32mp1/bl2_plat_setup.c
+index 3781ff4802..26166fd86d 100644
+--- a/plat/st/stm32mp1/bl2_plat_setup.c
++++ b/plat/st/stm32mp1/bl2_plat_setup.c
+@@ -209,10 +209,38 @@ void bl2_platform_setup(void)
+ 		panic();
+ 	}
+ 
++	if (dt_pmic_status() <= 0) {
++		ERROR("PMIC status: error \n");
++		panic();
++	}
++
++	struct rdev* buck3 = regulator_get_by_name("buck3");
++	if ((regulator_set_flag(buck3, REGUL_OCP) < 0) ||
++	    (regulator_set_flag(buck3, REGUL_MASK_RESET) < 0)) {
++		ERROR("Failed to write buck3 reset mask\n");
++		panic();
++	}
++
+ 	if (stm32mp_verity_check(true) == VERITY_FAIL) {
+ 		INFO("Reset to switch slot as verity failed.\n");
+ 		stm32mp_system_reset();
+ 	}
++
++	if (stm32mp_bootcounter_max_reached(true) == true) {
++#if STM32MP_SDMMC || STM32MP_EMMC
++		INFO("Boot cnt: reset due to bootcounter's max reached\n");
++		int boot_ret = mmc_set_ext_csd_bootpart((mmc_get_ext_csd_bootpart() & 1) + 1);
++		if (boot_ret != 0) {
++			ERROR("Failed to update to new boot partition: %i\n", boot_ret);
++			panic();
++		}
++#else
++		ERROR("STM32MP_SDMMC or STM32MP_EMMC not ebabled, boot partition has not been changed \n");
++#endif /* STM32MP_SDMMC || STM32MP_EMMC */
++		stm32mp_system_reset();
++	}
++
++	stm32mp_bootcounter_inc();
+ }
+ 
+ #if STM32MP15
+diff --git a/plat/st/stm32mp1/include/stm32mp1_private.h b/plat/st/stm32mp1/include/stm32mp1_private.h
+index 098cd05dfa..406a098c6a 100644
+--- a/plat/st/stm32mp1/include/stm32mp1_private.h
++++ b/plat/st/stm32mp1/include/stm32mp1_private.h
+@@ -25,6 +25,9 @@ bool stm32mp1_addr_inside_backupsram(uintptr_t addr);
+ 
+ enum verity_status_e stm32mp_verity_check(bool set_swap);
+ 
++void stm32mp_bootcounter_inc(void);
++bool stm32mp_bootcounter_max_reached(bool reset);
++
+ void stm32mp_syscfg_init(void);
+ void stm32mp_syscfg_enable_io_compensation_start(void);
+ void stm32mp_syscfg_enable_io_compensation_finish(void);
+diff --git a/plat/st/stm32mp1/stm32mp1_private.c b/plat/st/stm32mp1/stm32mp1_private.c
+index 0f3e238532..dd48f47989 100644
+--- a/plat/st/stm32mp1/stm32mp1_private.c
++++ b/plat/st/stm32mp1/stm32mp1_private.c
+@@ -22,6 +22,13 @@
+ #define VERITY_OTA_MASK			(1 << 1)
+ #define VERITY_SLOT_SWAPPED_MASK	(1 << 2)
+ 
++#define BOOTCOUNT_MAGIC_MASK		GENMASK(31, 16)
++#define BOOTCOUNT_MAGIC			0xB0010000U
++#define BOOTCOUNT_MASK				GENMASK(15, 0)
++#define BOOTCOUNT_RESET_VALUE		0x0000FFFFU
++#define BOOTCOUNT_MAX_RETRY		3U
++#define TAMP_BKP_NONSEC_BOOTCOUNT	21U
++
+ #if defined(IMAGE_BL2)
+ #define MAP_SEC_SYSRAM	MAP_REGION_FLAT(STM32MP_SYSRAM_BASE, \
+ 					STM32MP_SYSRAM_SIZE, \
+@@ -698,6 +705,41 @@ bool stm32mp_skip_boot_device_after_standby(void)
+ #endif /* STM32MP_UART_PROGRAMMER || STM32MP_USB_PROGRAMMER */
+ }
+ 
++void stm32mp_bootcounter_inc(void)
++{
++	uint32_t bootcount = tamp_bkpr(TAMP_BKP_NONSEC_BOOTCOUNT);
++	uint32_t value = mmio_read_32(bootcount);
++
++	if ((value & BOOTCOUNT_MAGIC_MASK) == BOOTCOUNT_MAGIC) {
++		if ((value & BOOTCOUNT_MASK) == BOOTCOUNT_RESET_VALUE) {
++			INFO("Boot cnt: - (reset-on-fail)\n");
++		} else {
++			mmio_clrsetbits_32(bootcount, BOOTCOUNT_MASK, (value & BOOTCOUNT_MASK) + 1U);
++			INFO("Boot cnt: %u\n", (value & BOOTCOUNT_MASK) + 1U);
++		}
++	} else {
++		INFO("Boot cnt: - (disabled)\n");
++	}
++}
++
++bool stm32mp_bootcounter_max_reached(bool reset)
++{
++	uint32_t bootcount = tamp_bkpr(TAMP_BKP_NONSEC_BOOTCOUNT);
++	uint32_t value = mmio_read_32(bootcount);
++
++	if (((value & BOOTCOUNT_MAGIC_MASK) == BOOTCOUNT_MAGIC) &&
++		((value & BOOTCOUNT_MASK) != BOOTCOUNT_RESET_VALUE)) {
++		if ((value & BOOTCOUNT_MASK) >= BOOTCOUNT_MAX_RETRY) {
++			if (reset) {
++				mmio_setbits_32(bootcount, BOOTCOUNT_RESET_VALUE);
++			}
++			return true;
++		}
++	}
++
++	return false;
++}
++
+ #if STM32MP13
+ bool stm32mp_bkpram_get_access(void)
+ {
+-- 
+2.40.1

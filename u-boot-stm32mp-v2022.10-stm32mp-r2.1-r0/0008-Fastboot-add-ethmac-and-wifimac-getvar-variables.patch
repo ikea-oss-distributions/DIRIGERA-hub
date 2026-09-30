@@ -1,0 +1,101 @@
+From 15b045efbd52a996759d952889f111d1bd0e2efa Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@inter.ikea.com>
+Date: Wed, 31 Jul 2024 15:01:31 +0200
+Subject: [PATCH] Fastboot add ethmac and wifimac getvar variables
+
+Add getvars for fetching ETHMAC and WIFIMAC
+
+Reference ticket: HSPP-12097
+---
+ drivers/fastboot/fb_getvar.c | 62 ++++++++++++++++++++++++++++++++++++
+ 1 file changed, 62 insertions(+)
+
+diff --git a/drivers/fastboot/fb_getvar.c b/drivers/fastboot/fb_getvar.c
+index 508ee4e74c6..b5bc65119ac 100644
+--- a/drivers/fastboot/fb_getvar.c
++++ b/drivers/fastboot/fb_getvar.c
+@@ -34,6 +34,8 @@ static void getvar_is_userspace(char *var_parameter, char *response);
+ static void getvar_gateway_id(char *var_parameter, char *response);
+ static void getvar_hwconf(char *var_parameter, char *response);
+ static void getvar_rtc(char *var_parameter, char *response);
++static void getvar_ethmac(char *var_parameter, char *response);
++static void getvar_wifimac(char *var_parameter, char *response);
+ 
+ static const struct {
+ 	const char *variable;
+@@ -93,6 +95,12 @@ static const struct {
+ 	}, {
+ 		.variable = "rtc",
+ 		.dispatch = getvar_rtc
++	}, {
++		.variable = "ethmac",
++		.dispatch = getvar_ethmac
++	}, {
++		.variable = "wifimac",
++		.dispatch = getvar_wifimac
+ 	}
+ };
+ 
+@@ -298,6 +306,60 @@ static void getvar_rtc(char *var_parameter, char *response)
+ 		fastboot_response("OKAY", response, "%d", 2);
+ }
+ 
++static void getvar_ethmac(char *var_parameter, char *response)
++{
++	int res;
++	u32 val[2];
++	uint8_t *p;
++
++	res = fuse_read(0, 57, &val[0]);
++	if (res) {
++		printf("Failed read ETH MAC [57] (%d)\n", res);
++		return;
++	}
++	res = fuse_read(0, 58, &val[1]);
++	if (res) {
++		printf("Failed read ETH MAC [58] (%d)\n", res);
++		return;
++	}
++
++	p = (uint8_t *)val;
++	if (!res) {
++		fastboot_response("OKAY", response, "%02x:%02x:%02x:%02x:%02x:%02x",
++			p[0], p[1], p[2], p[3], p[4], p[5]);
++		printf("%s\n", &response[strlen("OKAY")]);
++	} else {
++		fastboot_fail("Value not set", response);
++	}
++}
++
++static void getvar_wifimac(char *var_parameter, char *response)
++{
++	int res;
++	u32 val[2];
++	uint8_t *p;
++
++	res = fuse_read(0, 69, &val[0]);
++	if (res) {
++		printf("Failed read WIFI MAC [69] (%d)\n", res);
++		return;
++	}
++	res = fuse_read(0, 70, &val[1]);
++	if (res) {
++		printf("Failed read WIFI MAC [70] (%d)\n", res);
++		return;
++	}
++
++	p = (uint8_t *)val;
++	if (!res) {
++		fastboot_response("OKAY", response, "%02x:%02x:%02x:%02x:%02x:%02x",
++			p[0], p[1], p[2], p[3], p[4], p[5]);
++		printf("%s\n", &response[strlen("OKAY")]);
++	} else {
++		fastboot_fail("Value not set", response);
++	}
++}
++
+ /**
+  * fastboot_getvar() - Writes variable indicated by cmd_parameter to response.
+  *
+-- 
+2.40.1

@@ -1,0 +1,36 @@
+From e938073e6a0ea4628d8ba53fff7e1c42b10377a3 Mon Sep 17 00:00:00 2001
+From: Owen Huang <Owen.Huang@infineon.com>
+Date: Wed, 28 Feb 2024 23:49:41 -0600
+Subject: [PATCH 259/312] non-upstream: btsdio: forward device id to bt driver
+
+Update BTS version to 1.1.1
+
+
+Signed-off-by: Owen Huang <Owen.Huang@infineon.com>
+---
+ .../wireless/broadcom/brcm80211/brcmfmac/bt_shared_sdio_ifx.c   | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bt_shared_sdio_ifx.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bt_shared_sdio_ifx.c
+index 600fa769645f..636c2736ff39 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bt_shared_sdio_ifx.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bt_shared_sdio_ifx.c
+@@ -58,6 +58,7 @@ struct bt_shared_info {
+ 
+ 	/* wlan info */
+ 	void *wlan_bus_if;
++	u16 device_id;
+ 	u32 enum_addr;
+ };
+ 
+@@ -526,6 +527,7 @@ int inf_bus_attach(u32 ver, void *info)
+ 
+ 	/* Provide wlan info to bt dev */
+ 	bts_info->wlan_bus_if = glob_bus_if;
++	bts_info->device_id = sdiodev->func1->device;
+ 	bts_info->enum_addr = brcmf_sdio_get_enum_addr(sdiodev->bus);
+ 
+ 	bt_if->cnt_attach++;
+-- 
+2.17.1
+

@@ -1,0 +1,120 @@
+From d640d5351250dc1af2e174d8f424db96c0fcd599 Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@inter.ikea.com>
+Date: Thu, 1 Aug 2024 16:10:37 +0200
+Subject: [PATCH] Setup board_hwrev environment variable
+
+Detect hwrevision based on GPIOs and setup board_hwrev env variable
+
+Reference ticket: HSPP-6108
+
+Signed-off-by: Kamel Bouhara <kamel.bouhara@inter.ikea.com>
+Signed-off-by: Kory Maincent <kory.maincent@inter.ikea.com>
+---
+ board/st/stm32mp1/stm32mp1.c    | 41 +++++++++++++++++++++++++++++++--
+ include/config_distro_bootcmd.h | 14 +++++++++++
+ 2 files changed, 53 insertions(+), 2 deletions(-)
+
+diff --git a/board/st/stm32mp1/stm32mp1.c b/board/st/stm32mp1/stm32mp1.c
+index 818abb5ca5..ff8e82dee3 100644
+--- a/board/st/stm32mp1/stm32mp1.c
++++ b/board/st/stm32mp1/stm32mp1.c
+@@ -83,6 +83,10 @@
+ #define USB_START_LOW_THRESHOLD_UV	1230000
+ #define USB_START_HIGH_THRESHOLD_UV	2150000
+ 
++#define REV_BIT0 	77  //PE13
++#define REV_BIT1 	78  //PE14
++#define REV_BIT2 	79  //PE15
++
+ #if CONFIG_IS_ENABLED(EFI_HAVE_CAPSULE_SUPPORT)
+ struct efi_fw_image fw_images[1];
+ 
+@@ -99,6 +103,37 @@ int board_early_init_f(void)
+ 	return 0;
+ }
+ 
++static unsigned int get_hw_revision(void)
++{
++	int hwrev = 0;
++	char str[10];
++	int i;
++
++	for (i = 0; i < 3; i++) {
++		int pin = i + REV_BIT0;
++		sprintf(str, "rev_bit%d", i);
++		gpio_request(pin, str);
++		gpio_direction_input(pin);
++	}
++
++	udelay(1);
++
++	for (i = 0; i < 3; i++)
++		hwrev |= (gpio_get_value(REV_BIT0 + i) << i);
++
++	return hwrev;
++}
++
++static int setup_hardware_revision(void)
++{
++	int hwrev;
++
++	hwrev = get_hw_revision();
++	env_set_hex("board_hwrev", hwrev);
++
++	return 0;
++}
++
+ int checkboard(void)
+ {
+ 	int ret;
+@@ -120,8 +155,8 @@ int checkboard(void)
+ 	fdt_compat = ofnode_get_property(ofnode_root(), "compatible",
+ 					 &fdt_compat_len);
+ 
+-	log_info("Board: stm32mp1 in %s mode (%s)\n", mode,
+-		 fdt_compat && fdt_compat_len ? fdt_compat : "");
++	printf("Board: stm32mp1 in %s mode (%s), hwrev 0x%x\n", mode,
++		fdt_compat && fdt_compat_len ? fdt_compat : "", get_hw_revision());
+ 
+ 	/* display the STMicroelectronics board identification */
+ 	if (CONFIG_IS_ENABLED(CMD_STBOARD)) {
+@@ -917,6 +952,8 @@ int board_late_init(void)
+ 		}
+ 		/* for DK1/DK2 boards */
+ 		board_check_usb_power();
++
++		setup_hardware_revision();
+ 	}
+ 
+ 	return 0;
+diff --git a/include/config_distro_bootcmd.h b/include/config_distro_bootcmd.h
+index 4e11850ab6..d6cc2c7a7c 100644
+--- a/include/config_distro_bootcmd.h
++++ b/include/config_distro_bootcmd.h
+@@ -522,10 +522,24 @@
+ 	"rauc_slot=A\0"                                               \
+ 	\
+ 	"set_bootargs="                                               \
++		"env set rtc_vendor unknown;"                             \
++		"if i2c probe 0x32; then "                                \
++			"env set rtc_vendor 0x8130;"                          \
++		"fi;"                                                     \
++		"if i2c probe 0x52; then "                                \
++			"env set rtc_vendor 0x3028;"                          \
++		"fi;"                                                     \
++		"if i2c probe 0x10; then "                                \
++			"env set hw_conf ${board_hwrev};"                     \
++		"else "                                                   \
++			"env set hw_conf 1;"                                  \
++		"fi;"                                                     \
+ 		"env set bootargs "                                       \
+ 			"root=/dev/mmcblk${devnum}p${rootpart} "              \
+ 			"rootwait ro console=ttySTM0,115200 "                 \
+ 			"rauc.slot=${rauc_slot} "                             \
++			"hw_conf=${hw_conf} "                                 \
++			"rtc_vendor=${rtc_vendor} "                           \
+ 			"systemd.hostname=${gateway_id} "                     \
+ 			"${reset_reason} "                                    \
+ 			"${factory_reset} \0"                                 \
+-- 
+2.40.1

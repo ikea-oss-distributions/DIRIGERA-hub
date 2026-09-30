@@ -1,0 +1,5 @@
+0001-configure-Add-option-to-enable-disable-libnfnetlink.patch -p1
+0002-iptables-xshared.h-add-missing-sys.types.h-include.patch -p1
+0003-Makefile.am-do-not-install-etc-ethertypes.patch -p1
+0004-configure.ac-only-check-conntrack-when-libnfnetlink-.patch -p1
+format-security.patch -p1

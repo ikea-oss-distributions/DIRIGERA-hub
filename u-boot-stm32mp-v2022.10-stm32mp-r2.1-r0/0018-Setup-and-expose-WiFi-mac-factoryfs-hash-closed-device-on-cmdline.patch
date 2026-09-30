@@ -1,0 +1,209 @@
+From cbea4933885a8d3e08090b0914445e5ca7ca2ace Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@inter.ikea.com>
+Date: Tue, 6 Aug 2024 12:05:28 +0200
+Subject: [PATCH] Expose WiFi mac, factoryfs hash & closed device on cmdline.
+
+Read from OTP and expose as cmdline arguments:
+* WiFi Mac (wifimac=<...>)
+* Factoryfs hash for dm-verity (factory_rootHash=<...>)
+* Closed device bit (secure=<0/1>)
+
+Reference ticket: HSPP-2886
+---
+ arch/arm/mach-stm32mp/include/mach/stm32.h  |  13 ++-
+ arch/arm/mach-stm32mp/soc.c                 |   2 +-
+ arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c | 115 ++++++++++++++++++++
+ include/config_distro_bootcmd.h             |   3 +
+ 4 files changed, 127 insertions(+), 6 deletions(-)
+
+diff --git a/arch/arm/mach-stm32mp/include/mach/stm32.h b/arch/arm/mach-stm32mp/include/mach/stm32.h
+index 0beb2624977..22b3a77cb7c 100644
+--- a/arch/arm/mach-stm32mp/include/mach/stm32.h
++++ b/arch/arm/mach-stm32mp/include/mach/stm32.h
+@@ -189,11 +189,14 @@ enum forced_boot_mode {
+ 
+ /* BSEC OTP index */
+ #ifdef CONFIG_STM32MP15X
+-#define BSEC_OTP_RPN	1
+-#define BSEC_OTP_SERIAL	13
+-#define BSEC_OTP_PKG	16
+-#define BSEC_OTP_MAC	57
+-#define BSEC_OTP_BOARD	59
++#define BSEC_OTP_CFG0			0
++#define BSEC_OTP_RPN			1
++#define BSEC_OTP_SERIAL			13
++#define BSEC_OTP_PKG			16
++#define BSEC_OTP_MAC			57
++#define BSEC_OTP_BOARD			59
++#define BSEC_OTP_WIFI			69
++#define BSEC_OTP_FACTORY_HASH	71
+ #endif
+ #ifdef CONFIG_STM32MP13X
+ #define BSEC_OTP_RPN	1
+diff --git a/arch/arm/mach-stm32mp/soc.c b/arch/arm/mach-stm32mp/soc.c
+index 318c6aa9351..91d4c7bec99 100644
+--- a/arch/arm/mach-stm32mp/soc.c
++++ b/arch/arm/mach-stm32mp/soc.c
+@@ -67,7 +67,7 @@ __weak int setup_mac_address(void)
+ 				index, enetaddr);
+ 			return -EINVAL;
+ 		}
+-		log_debug("OTP MAC address %d = %pM\n", index, enetaddr);
++		printf("OTP MAC address %d = %pM\n", index, enetaddr);
+ 		ret = eth_env_set_enetaddr_by_index("eth", index, enetaddr);
+ 		if (ret) {
+ 			log_err("Failed to set mac address %pM from OTP: %d\n",
+diff --git a/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c b/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
+index 7b1c39279f0..4ffbb8ab120 100644
+--- a/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
++++ b/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
+@@ -15,6 +15,7 @@
+ #include <asm/arch/sys_proto.h>
+ #include <dm/device.h>
+ #include <dm/uclass.h>
++#include <net.h>
+ #include <power/pmic.h>
+ 
+ /* RCC register */
+@@ -419,6 +420,117 @@ static void get_verity_status(void)
+ 	}
+ }
+ 
++static int setup_wifi_mac_address(void)
++{
++	char envvar[26] = {0};
++	struct udevice *dev;
++	uchar addr[6];
++	u32 otp[2];
++	int ret;
++	int i;
++
++	ret = uclass_get_device_by_driver(UCLASS_MISC,
++					  DM_DRIVER_GET(stm32mp_bsec),
++					  &dev);
++	if (ret)
++		return ret;
++
++	ret = misc_read(dev, STM32_BSEC_SHADOW(BSEC_OTP_WIFI),
++			otp, sizeof(otp));
++	if (ret < 0)
++		return ret;
++
++	for (i = 0; i < 6; i++)
++		addr[i] = ((uint8_t *)&otp)[i];
++
++	if (!is_valid_ethaddr(addr)) {
++		pr_err("Invalid WiFi MAC address in OTP %pM\n", addr);
++		env_set("wifimac", "wifimac=");
++		return -EINVAL;
++	}
++
++	ret = snprintf(envvar, sizeof(envvar), "wifimac=%pM", addr);
++	if (ret > (sizeof(envvar) - 1))
++		return -EINVAL;
++
++	printf("%s\n", envvar);
++	env_set("wifimac", envvar);
++
++	return 0;
++}
++
++static int setup_factory_rootfs_hash(void)
++{
++	bool written = false;
++	struct udevice *dev;
++	char envvar[78];
++	u32 otp[8];
++	u8* sha256;
++	int ret;
++	int i;
++
++	ret = uclass_get_device_by_driver(UCLASS_MISC,
++					  DM_DRIVER_GET(stm32mp_bsec),
++					  &dev);
++	if (ret)
++		return ret;
++
++	ret = misc_read(dev, STM32_BSEC_SHADOW(BSEC_OTP_FACTORY_HASH),
++			otp, sizeof(otp));
++	if (ret < 0)
++		return ret;
++
++	for (i = 0; i < sizeof(otp)/sizeof(otp[0]); i++) {
++		if (otp[i] != 0) {
++			written = true;
++			break;
++		}
++	}
++
++	if (!written) {
++		printf("No factory hash fused.\n");
++		env_set("factory_hash", "factory_hash=");
++		return -EINVAL;
++	}
++
++	sprintf(envvar, "%s", "factory_hash=");
++
++	sha256 = (u8*)otp;
++	for (i = 0; i < sizeof(otp); i++) {
++		sprintf(envvar + 13 + (2 * i), "%02X", *(sha256 + i));
++	}
++
++	printf("%s\n", envvar);
++	env_set("factory_hash", envvar);
++
++	return 0;
++}
++
++static int setup_secure_device(void) {
++	struct udevice *dev;
++	char envvar[10];
++	u32 otp;
++	int ret;
++
++	ret = uclass_get_device_by_driver(UCLASS_MISC,
++					  DM_DRIVER_GET(stm32mp_bsec),
++					  &dev);
++	if (ret)
++		return ret;
++
++	ret = misc_read(dev, STM32_BSEC_SHADOW(BSEC_OTP_CFG0),
++			&otp, sizeof(otp));
++	if (ret < 0)
++		return ret;
++
++	sprintf(envvar, "%s=%u", "secure", (otp & (1 << 6)) >> 6);
++
++	printf("%s\n", envvar);
++	env_set("cmdline_secure", envvar);
++
++	return 0;
++}
++
+ /* weak function called in arch_misc_init */
+ void stm32mp_misc_init(void)
+ {
+@@ -428,4 +540,7 @@ void stm32mp_misc_init(void)
+ 	get_longpress_ponkey();
+ 	get_reset_reason();
+ 	get_verity_status();
++	setup_wifi_mac_address();
++	setup_factory_rootfs_hash();
++	setup_secure_device();
+ }
+diff --git a/include/config_distro_bootcmd.h b/include/config_distro_bootcmd.h
+index 9aa6319cefb..2db5f0d0372 100644
+--- a/include/config_distro_bootcmd.h
++++ b/include/config_distro_bootcmd.h
+@@ -565,6 +565,9 @@
+ 			"${reset_reason} "                                    \
+ 			"${m4_fail} "                                         \
+ 			"${verity_fail} "                                     \
++			"${wifimac} "                                         \
++			"${factory_hash} "                                    \
++			"${cmdline_secure} "                                  \
+ 			"${factory_reset} \0"                                 \
+ 
+ #endif  /* _CONFIG_CMD_DISTRO_BOOTCMD_H */
+-- 
+2.40.1

@@ -1,0 +1,6 @@
+0001-Add-a-shutdown-group.patch -p1
+0002-Use-bin-sh-instead-of-bin-bash-for-the-root-user.patch -p1
+0003-Remove-for-root-since-we-do-not-have-an-etc-shadow.patch -p1
+0004-Add-an-input-group-for-the-dev-input-devices.patch -p1
+0005-Add-kvm-group.patch -p1
+0006-Make-it-possible-to-configure-whether-to-use-SELinux.patch -p1

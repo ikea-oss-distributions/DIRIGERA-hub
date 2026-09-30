@@ -1,0 +1,78 @@
+From 111beffcecec8b860f6437401a3096c376121b5f Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Cl=C3=A9ment=20Le=20Goffic?= <clement.legoffic@foss.st.com>
+Date: Tue, 13 May 2025 12:07:13 +0200
+Subject: [PATCH] drivers: stm32_iwdg: change prescaler value to 1024
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Increase the prescaler value to 1024 in order to increase watchdog
+timeout value.
+((2^12) * 1024) / 32767 = 128
+It will allow watchdog timeout up to 128s.
+Also multiply the IWDG_TIMEOUT_US by 4, same as the prescaler value.
+
+Change-Id: I999d01de5ae6cfdc9398ff6b45a36518c7cf2ed3
+Signed-off-by: Clément Le Goffic <clement.legoffic@foss.st.com>
+---
+ core/drivers/stm32_iwdg.c | 16 ++++++++--------
+ 1 file changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/core/drivers/stm32_iwdg.c b/core/drivers/stm32_iwdg.c
+index 97ed5c60b666..fc30cb1ed9d1 100644
+--- a/core/drivers/stm32_iwdg.c
++++ b/core/drivers/stm32_iwdg.c
+@@ -28,7 +28,7 @@
+ #include <utee_defines.h>
+ 
+ /* IWDG Compatibility */
+-#define IWDG_TIMEOUT_US		U(10000)
++#define IWDG_TIMEOUT_US		U(40000)
+ #define IWDG_CNT_MASK		GENMASK_32(11, 0)
+ #define IWDG_ONF_MIN_VER	U(0x31)
+ #define IWDG_ICR_MIN_VER	U(0x40)
+@@ -47,9 +47,9 @@
+ #define IWDG_KR_RELOAD_KEY	U(0xAAAA)
+ #define IWDG_KR_START_KEY	U(0xCCCC)
+ 
+-/* Use a fixed prescaler divider of 256 */
+-#define IWDG_PRESCALER_256	U(256)
+-#define IWDG_PR_DIV_256		U(0x06)
++/* Use a fixed prescaler divider of 1024 */
++#define IWDG_PRESCALER_1024	U(1024)
++#define IWDG_PR_DIV_1024	U(0x8)
+ #define IWDG_PR_DIV_MASK	GENMASK_32(3, 0)
+ 
+ #define IWDG_SR_PVU		BIT(0)
+@@ -140,7 +140,7 @@ static uint32_t iwdg_timeout_cnt(struct stm32_iwdg_device *iwdg,
+ 				 unsigned long to_sec)
+ {
+ 	uint64_t reload = (uint64_t)to_sec * clk_get_rate(iwdg->clk_lsi);
+-	uint64_t cnt = (reload / IWDG_PRESCALER_256) - 1;
++	uint64_t cnt = (reload / IWDG_PRESCALER_1024) - 1;
+ 
+ 	/* Be safe and expect any counter to be above 2 */
+ 	if (cnt > IWDG_CNT_MASK || cnt < 3)
+@@ -222,7 +222,7 @@ static TEE_Result configure_timeout(struct stm32_iwdg_device *iwdg)
+ 	}
+ 
+ 	io_write32(iwdg_base + IWDG_KR_OFFSET, IWDG_KR_ACCESS_KEY);
+-	io_write32(iwdg_base + IWDG_PR_OFFSET, IWDG_PR_DIV_256);
++	io_write32(iwdg_base + IWDG_PR_OFFSET, IWDG_PR_DIV_1024);
+ 	io_write32(iwdg_base + IWDG_RLR_OFFSET, rlr_value);
+ 	if (ewie_value &&
+ 	    !(io_read32(iwdg_base + IWDG_EWCR_OFFSET) & IWDG_EWCR_EWIE))
+@@ -267,8 +267,8 @@ static TEE_Result iwdg_wdt_init(struct wdt_chip *chip,
+ 	struct stm32_iwdg_device *iwdg = wdt_chip_to_iwdg(chip);
+ 
+ 	/* Be safe and expect any counter to be above 2 */
+-	*min_timeout = 3 * IWDG_PRESCALER_256 / clk_get_rate(iwdg->clk_lsi);
+-	*max_timeout = (IWDG_CNT_MASK + 1) * IWDG_PRESCALER_256 /
++	*min_timeout = 3 * IWDG_PRESCALER_1024 / clk_get_rate(iwdg->clk_lsi);
++	*max_timeout = (IWDG_CNT_MASK + 1) * IWDG_PRESCALER_1024 /
+ 		       clk_get_rate(iwdg->clk_lsi);
+ 
+ 	return TEE_SUCCESS;
+-- 
+2.43.0
+

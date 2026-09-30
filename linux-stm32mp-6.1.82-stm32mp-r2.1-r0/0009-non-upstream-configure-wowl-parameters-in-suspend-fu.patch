@@ -1,0 +1,40 @@
+From 2569f36254bf312dd5b66dcbf6af3d9f0831a39c Mon Sep 17 00:00:00 2001
+From: Double Lo <dblo@cypress.com>
+Date: Thu, 20 Sep 2018 01:44:01 -0500
+Subject: [PATCH 009/312] non-upstream: configure wowl parameters in suspend
+ function only if firmware support wowl
+
+This patch removes the redundant wowl configuration for none wowl
+FW.
+
+Signed-off-by: Double Lo <dblo@cypress.com>
+Signed-off-by: Chi-hsien Lin <chi-hsien.lin@cypress.com>
+---
+ .../wireless/broadcom/brcm80211/brcmfmac/cfg80211.c    | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+index e4eff6e81083..14e6f6284f4e 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -3955,11 +3955,13 @@ static s32 brcmf_cfg80211_suspend(struct wiphy *wiphy,
+ 		brcmf_set_mpc(ifp, 1);
+ 
+ 	} else {
+-		/* Configure WOWL parameters */
+-		brcmf_configure_wowl(cfg, ifp, wowl);
++		if (brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL)) {
++			/* Configure WOWL parameters */
++			brcmf_configure_wowl(cfg, ifp, wowl);
+ 
+-		/* Prevent disassociation due to inactivity with keep-alive */
+-		brcmf_keepalive_start(ifp, 30);
++			/* Prevent disassociation due to inactivity with keep-alive */
++			brcmf_keepalive_start(ifp, 30);
++		}
+ 	}
+ 
+ exit:
+-- 
+2.17.1
+

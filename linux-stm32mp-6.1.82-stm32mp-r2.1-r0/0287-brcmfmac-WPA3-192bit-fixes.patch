@@ -1,0 +1,29 @@
+From 181d36ffe6f2be4c1563fb6b2d440a5f6633ba2b Mon Sep 17 00:00:00 2001
+From: avishad verma <avishad.verma@infineon.com>
+Date: Mon, 15 May 2023 06:08:53 -0500
+Subject: [PATCH 287/312] brcmfmac: WPA3 192bit fixes.
+
+Updated the PMK len check to max PMK len of 64 bytes.
+Fixes: SWWLAN-145714
+
+Signed-off-by: avishad verma <avishad.verma@infineon.com>
+---
+ drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+index 62d14d8ce90b..60fb2405fbfe 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -6932,7 +6932,7 @@ static int brcmf_cfg80211_set_pmk(struct wiphy *wiphy, struct net_device *dev,
+ 			(ifp->vif->profile.is_okc != true)))
+ 		return -EINVAL;
+ 
+-	if (conf->pmk_len > BRCMF_WSEC_MAX_PSK_LEN)
++	if (conf->pmk_len > BRCMF_WSEC_MAX_PMK_LEN)
+ 		return -ERANGE;
+ 
+ 	if (ifp->vif->profile.is_okc) {
+-- 
+2.17.1
+

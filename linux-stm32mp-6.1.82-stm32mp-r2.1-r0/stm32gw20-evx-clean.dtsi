@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+/*
+ * Copyright © Inter IKEA Systems B.V. 2026. All Rights Reserved.
+ * Copyright (C) STMicroelectronics 2019 - All Rights Reserved
+ * Author: Alexandre Torgue <alexandre.torgue@st.com> for STMicroelectronics.
+ */
+
+
+// PINCTRL bank Z
+/delete-node/ &pinctrl_z;
+
+// Integrated Sound Interfaces definitions
+/delete-node/ &i2s1;
+/delete-node/ &i2s2;
+/delete-node/ &m4_i2s2;
+/delete-node/ &i2s3;
+/delete-node/ &m4_i2s3;
+/delete-node/ &i2s2_pins_a;
+/delete-node/ &i2s2_sleep_pins_a;
+/delete-node/ &m4_i2s2_pins_a;
+/delete-node/ &m4_i2s1;
+
+// Inter-integrated Circuit Interface definitions
+/delete-node/ &i2c5;
+/delete-node/ &i2c5_pins_a;
+/delete-node/ &i2c5_sleep_pins_a;
+/delete-node/ &i2c5_pins_b;
+/delete-node/ &i2c5_sleep_pins_b;
+/delete-node/ &m4_i2c5_pins_a;
+/delete-node/ &m4_i2c5;
+
+// Serial Audio Interface definitions
+/delete-node/ &sai1;
+/delete-node/ &sai2;
+/delete-node/ &sai3;
+/delete-node/ &sai4;
+/delete-node/ &sai2a_pins_a;
+/delete-node/ &sai2a_sleep_pins_a;
+/delete-node/ &sai2a_pins_b;
+/delete-node/ &sai2a_sleep_pins_b;
+/delete-node/ &sai2a_pins_c;
+/delete-node/ &sai2a_sleep_pins_c;
+/delete-node/ &sai2b_pins_a;
+/delete-node/ &sai2b_sleep_pins_a;
+/delete-node/ &sai2b_pins_b;
+/delete-node/ &sai2b_sleep_pins_b;
+/delete-node/ &sai2b_pins_c;
+/delete-node/ &sai2b_sleep_pins_c;
+/delete-node/ &sai4a_pins_a;
+/delete-node/ &sai4a_sleep_pins_a;
+/delete-node/ &m4_sai2a_pins_a;
+/delete-node/ &m4_sai2b_pins_a;
+/delete-node/ &m4_sai2b_pins_b;
+/delete-node/ &m4_sai4a_pins_a;
+/delete-node/ &m4_sai1;
+/delete-node/ &m4_sai2;
+/delete-node/ &m4_sai3;
+/delete-node/ &m4_sai4;
+
+// HDMI Consumer Electronics Control definitions
+/delete-node/ &cec;
+/delete-node/ &cec_pins_a;
+/delete-node/ &cec_sleep_pins_a;
+/delete-node/ &cec_pins_b;
+/delete-node/ &cec_sleep_pins_b;
+/delete-node/ &m4_cec_pins_a;
+/delete-node/ &m4_cec_pins_b;
+/delete-node/ &m4_cec;
+
+// S/PDIF Receiver definitions
+/delete-node/ &spdifrx;
+/delete-node/ &m4_spdifrx;
+/delete-node/ &spdifrx_pins_a;
+/delete-node/ &m4_spdifrx_pins_a;
+/delete-node/ &spdifrx_sleep_pins_a;
+
+// CAN controller definitions
+/delete-node/ &m_can1_pins_a;
+/delete-node/ &m_can1_sleep_pins_a;
+/delete-node/ &m_can1_pins_b;
+/delete-node/ &m_can1_sleep_pins_b;
+/delete-node/ &m_can1_pins_c;
+/delete-node/ &m_can1_sleep_pins_c;
+/delete-node/ &m_can2_pins_a;
+/delete-node/ &m_can2_sleep_pins_a;
+/delete-node/ &m4_m_can1_pins_a;
+/delete-node/ &m4_m_can1;
+/delete-node/ &m4_m_can2;
+
+// Digital Camera Interface definitions
+/delete-node/ &dcmi;
+/delete-node/ &dcmi_pins_a;
+/delete-node/ &dcmi_sleep_pins_a;
+/delete-node/ &dcmi_pins_b;
+/delete-node/ &dcmi_sleep_pins_b;
+/delete-node/ &dcmi_pins_c;
+/delete-node/ &dcmi_sleep_pins_c;
+/delete-node/ &m4_dcmi_pins_a;
+/delete-node/ &m4_dcmi;
+
+// LCD-TFT Display Controller definitions
+/delete-node/ &ltdc;
+/delete-node/ &ltdc_pins_a;
+/delete-node/ &ltdc_sleep_pins_a;
+/delete-node/ &ltdc_pins_b;
+/delete-node/ &ltdc_sleep_pins_b;
+/delete-node/ &ltdc_pins_c;
+/delete-node/ &ltdc_sleep_pins_c;
+/delete-node/ &ltdc_pins_d;
+/delete-node/ &ltdc_sleep_pins_d;
+/delete-node/ &m4_ltdc_pins_a;
+/delete-node/ &m4_ltdc_pins_b;
+
+// Digital Filter for Sigma Delta Modulators definitions
+/delete-node/ &dfsdm_clkout_pins_a;
+/delete-node/ &dfsdm_clkout_sleep_pins_a;
+/delete-node/ &dfsdm_data1_pins_a;
+/delete-node/ &dfsdm_data1_sleep_pins_a;
+/delete-node/ &dfsdm_data3_pins_a;
+/delete-node/ &dfsdm_data3_sleep_pins_a;
+/delete-node/ &m4_dfsdm_clkout_pins_a;
+/delete-node/ &m4_dfsdm_data1_pins_a;
+/delete-node/ &m4_dfsdm_data3_pins_a;
+/delete-node/ &m4_dfsdm;
+/delete-node/ &dfsdm;
+
+// Ethernet definitions
+/delete-node/ &ethernet0_rgmii_pins_a;
+/delete-node/ &ethernet0_rgmii_sleep_pins_a;
+/delete-node/ &ethernet0_rgmii_pins_b;
+/delete-node/ &ethernet0_rgmii_sleep_pins_b;
+/delete-node/ &ethernet0_rgmii_pins_c;
+/delete-node/ &ethernet0_rgmii_sleep_pins_c;
+/delete-node/ &ethernet0_rmii_pins_a;
+/delete-node/ &ethernet0_rmii_sleep_pins_a;
+/delete-node/ &ethernet0_rmii_pins_b;
+/delete-node/ &ethernet0_rmii_sleep_pins_b;
+/delete-node/ &ethernet0_rmii_pins_c;
+/delete-node/ &ethernet0_rmii_sleep_pins_c;
+
+/delete-node/ &cpu1;
+/delete-node/ &dac;
+/delete-node/ &usbotg_hs;
+/delete-node/ &usbotg_hs_pins_a;
+/delete-node/ &usbotg_fs_dp_dm_pins_a;
+/delete-node/ &sdmmc1_dir_pins_a;
+/delete-node/ &sdmmc1_dir_sleep_pins_a;
+/delete-node/ &m4_sdmmc1_dir_pins_a;

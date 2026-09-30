@@ -1,0 +1,48 @@
+From d1d1299f912bcb972e50c304cdab57e1d89de3ea Mon Sep 17 00:00:00 2001
+From: Carter Chen <carter.chen@infineon.com>
+Date: Fri, 15 Dec 2023 01:14:10 -0600
+Subject: [PATCH 207/312] brcmfmac: fix kernel 6.1 insert driver warning
+
+
+---
+ drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c       | 2 +-
+ drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil_types.h | 3 ++-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
+index 6d568c88873a..f185bdae10ac 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
+@@ -1966,7 +1966,7 @@ brcmf_pktfilter_add_remove(struct net_device *ndev, int filter_num, bool add)
+ 		  (add ? "add" : "remove"), filter_num);
+ 
+ 	pkt_filter = kzalloc(sizeof(*pkt_filter) +
+-			(MAX_PKTFILTER_PATTERN_SIZE * 2), GFP_ATOMIC);
++			(MAX_PKTFILTER_PATTERN_FILL_SIZE), GFP_ATOMIC);
+ 	if (!pkt_filter)
+ 		return -ENOMEM;
+ 
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil_types.h b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil_types.h
+index 91f00dd480fa..54bc9453724e 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil_types.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil_types.h
+@@ -157,6 +157,7 @@ enum {
+ };
+ 
+ #define MAX_PKTFILTER_PATTERN_SIZE		16
++#define MAX_PKTFILTER_PATTERN_FILL_SIZE	(MAX_PKTFILTER_PATTERN_SIZE * 2)
+ 
+ #define BRCMF_COUNTRY_BUF_SZ		4
+ #define BRCMF_ANT_MAX			4
+@@ -345,7 +346,7 @@ struct brcmf_pkt_filter_pattern_le {
+ 	 * Variable length mask and pattern data. mask starts at offset 0.
+ 	 * Pattern immediately follows mask.
+ 	 */
+-	u8 mask_and_pattern[1];
++	u8 mask_and_pattern[MAX_PKTFILTER_PATTERN_FILL_SIZE];
+ };
+ 
+ /* IOVAR "pkt_filter_add" parameter. Used to install packet filters. */
+-- 
+2.17.1
+

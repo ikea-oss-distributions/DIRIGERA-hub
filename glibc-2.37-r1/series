@@ -1,0 +1,14 @@
+0009-yes-within-the-path-sets-wrong-config-variables.patch -p1
+0010-eglibc-Cross-building-and-testing-instructions.patch -p1
+0011-eglibc-Help-bootstrap-cross-toolchain.patch -p1
+0012-eglibc-Resolve-__fpscr_values-on-SH4.patch -p1
+0013-eglibc-Forward-port-cross-locale-generation-support.patch -p1
+0014-localedef-add-to-archive-uses-a-hard-coded-locale-pa.patch -p1
+0015-powerpc-Do-not-ask-compiler-for-finding-arch.patch -p1
+0016-wordsize.h-Unify-the-header-between-arm-and-aarch64.patch -p1
+0017-Replace-echo-with-printf-builtin-in-nscd-init-script.patch -p1
+0018-sysdeps-gnu-configure.ac-Set-libc_cv_rootsbindir-onl.patch -p1
+0019-timezone-Make-shell-interpreter-overridable-in-tzsel.patch -p1
+0020-tzselect.ksh-Use-bin-sh-default-shell-interpreter.patch -p1
+0021-fix-create-thread-failed-in-unprivileged-process-BZ-.patch -p1
+0022-Avoid-hardcoded-build-time-paths-in-the-output-binar.patch -p1

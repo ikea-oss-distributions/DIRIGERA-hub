@@ -1,0 +1,145 @@
+From 680b94b4d4c6f5d422bb68e5de69236245b6f9b9 Mon Sep 17 00:00:00 2001
+From: Benjamin Baratte <benjamin.baratte@st.com>
+Date: Mon, 9 Oct 2023 16:36:32 +0200
+Subject: [PATCH 4/5] Add the I2C3-5 support in the optee core Change huk-otp
+ from F0 to F4 for legacy purpose
+
+---
+ core/arch/arm/dts/stm32mp157c-dk2.dts  | 13 +++++++++----
+ core/arch/arm/dts/stm32mp157f-dk2.dts  |  8 ++++----
+ core/arch/arm/dts/stm32mp15xx-dkx.dtsi |  3 ++-
+ core/drivers/clk/clk-stm32mp15.c       |  9 +++++++++
+ 4 files changed, 24 insertions(+), 9 deletions(-)
+
+diff --git a/core/arch/arm/dts/stm32mp157c-dk2.dts b/core/arch/arm/dts/stm32mp157c-dk2.dts
+index 2220ba269..2c6610e5d 100644
+--- a/core/arch/arm/dts/stm32mp157c-dk2.dts
++++ b/core/arch/arm/dts/stm32mp157c-dk2.dts
+@@ -27,8 +27,8 @@
+ };
+ 
+ &bsec {
+-	huk_otp: huk-otp@f0 {
+-		reg = <0xf0 0x10>;
++	huk_otp: huk-otp@f4 {
++		reg = <0xf4 0x10>;
+ 	};
+     stsafe_otp: stsafe_otp@104 {
+         reg = <0x104 0x10>;
+@@ -120,14 +120,19 @@
+ };
+ 
+ &i2c5 {
++    compatible="st,stm32mp15-i2c-non-secure";
+     clock-frequency = <100000>;
+     status = "okay";
+ 
+     stsafe: stsafe_a {
+         compatible = "st,stsafe-a";
+         reg = <0x20>;
+-        status = "disabled";
+-        secure-status = "okay";
++        status = "okay";
+     };
+ };
+ 
++&gpioz {
++        st,protreg = < (TZPROT(6)|TZPROT(7)) >;
++};
++
++
+diff --git a/core/arch/arm/dts/stm32mp157f-dk2.dts b/core/arch/arm/dts/stm32mp157f-dk2.dts
+index ac8c32fb6..1d65889d0 100644
+--- a/core/arch/arm/dts/stm32mp157f-dk2.dts
++++ b/core/arch/arm/dts/stm32mp157f-dk2.dts
+@@ -26,8 +26,8 @@
+ };
+ 
+ &bsec {
+-	huk_otp: huk-otp@f0 {
+-		reg = <0xf0 0x10>;
++	huk_otp: huk-otp@f4 {
++		reg = <0xf4 0x10>;
+ 	};
+     stsafe_otp: stsafe_otp@104 {
+         reg = <0x104 0x10>;                       
+@@ -52,12 +52,12 @@
+ };
+ 
+ &i2c5 {
++    compatible = "st,stm32mp-i2c-non-secure";
+     status = "okay";
+ 
+     stsafe: stsafe_a {
+         compatible = "st,stsafe";
+         reg = <0x20>;
+-        status = "disabled";
+-        secure-status = "okay";
++        status = "okay";
+     };
+ };
+diff --git a/core/arch/arm/dts/stm32mp15xx-dkx.dtsi b/core/arch/arm/dts/stm32mp15xx-dkx.dtsi
+index 786fcfe8a..581e28e76 100644
+--- a/core/arch/arm/dts/stm32mp15xx-dkx.dtsi
++++ b/core/arch/arm/dts/stm32mp15xx-dkx.dtsi
+@@ -443,6 +443,7 @@
+ };
+ 
+ &i2c5 {
++	compatible = "st,stm32mp15-i2c-non-secure";
+ 	pinctrl-names = "default", "sleep";
+ 	pinctrl-0 = <&i2c5_pins_a>;
+ 	pinctrl-1 = <&i2c5_sleep_pins_a>;
+@@ -452,7 +453,7 @@
+ 	/* spare dmas for other usage */
+ 	/delete-property/dmas;
+ 	/delete-property/dma-names;
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &i2s2 {
+diff --git a/core/drivers/clk/clk-stm32mp15.c b/core/drivers/clk/clk-stm32mp15.c
+index 4d11503b9..7defc229f 100644
+--- a/core/drivers/clk/clk-stm32mp15.c
++++ b/core/drivers/clk/clk-stm32mp15.c
+@@ -115,6 +115,7 @@ enum stm32mp1_parent_id {
+  */
+ enum stm32mp1_parent_sel {
+ 	_STGEN_SEL,
++	_I2C35_SEL,
+ 	_I2C46_SEL,
+ 	_SPI6_SEL,
+ 	_USART1_SEL,
+@@ -452,6 +453,9 @@ static const struct stm32mp1_clk_gate stm32mp1_clk_gate[] = {
+ 	_CLK_SC_SELEC(N_S, RCC_MP_APB1ENSETR, 18, UART7_K, _UART78_SEL),
+ 	_CLK_SC_SELEC(N_S, RCC_MP_APB1ENSETR, 19, UART8_K, _UART78_SEL),
+ #endif
++	_CLK_SC_SELEC(N_S, RCC_MP_APB1ENSETR, 23, I2C3_K, _I2C35_SEL),
++	_CLK_SC_SELEC(N_S, RCC_MP_APB1ENSETR, 24, I2C5_K, _I2C35_SEL),
++
+ 	_CLK_SC_FIXED(N_S, RCC_MP_APB2ENSETR, 2, TIM15_K, _PCLK2),
+ #ifdef CFG_WITH_NSEC_UARTS
+ 	_CLK_SC_SELEC(N_S, RCC_MP_APB2ENSETR, 13, USART6_K, _UART6_SEL),
+@@ -475,6 +479,10 @@ static const uint8_t stgen_parents[] = {
+ 	_HSI_KER, _HSE_KER
+ };
+ 
++static const uint8_t i2c35_parents[] = {
++	_PCLK1, _PLL4_R, _HSI_KER, _CSI_KER
++};
++
+ static const uint8_t i2c46_parents[] = {
+ 	_PCLK5, _PLL3_Q, _HSI_KER, _CSI_KER
+ };
+@@ -521,6 +529,7 @@ static const uint8_t rtc_parents[] = {
+ static const struct stm32mp1_clk_sel stm32mp1_clk_sel[_PARENT_SEL_NB] = {
+ 	/* Secure aware clocks */
+ 	_CLK_PARENT(_STGEN_SEL, RCC_STGENCKSELR, 0, 0x3, stgen_parents),
++	_CLK_PARENT(_I2C35_SEL, RCC_I2C35CKSELR, 0, 0x7, i2c35_parents),
+ 	_CLK_PARENT(_I2C46_SEL, RCC_I2C46CKSELR, 0, 0x7, i2c46_parents),
+ 	_CLK_PARENT(_SPI6_SEL, RCC_SPI6CKSELR, 0, 0x7, spi6_parents),
+ 	_CLK_PARENT(_USART1_SEL, RCC_UART1CKSELR, 0, 0x7, usart1_parents),
+-- 
+2.34.1
+

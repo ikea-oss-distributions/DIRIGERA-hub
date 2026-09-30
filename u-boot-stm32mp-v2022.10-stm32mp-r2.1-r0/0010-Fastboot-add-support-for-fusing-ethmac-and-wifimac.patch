@@ -1,0 +1,143 @@
+From d02cacb2939af0bc0c3b33a46d873c6982d5e6a8 Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@inter.ikea.com>
+Date: Wed, 31 Jul 2024 17:31:13 +0200
+Subject: [PATCH] Fastboot add support for fusemac and fusewifimac commands
+
+WiFi MAC will be fused in register 69-70
+ETH MAC address in upper OTP register 57-58
+
+Reference ticket: HSPP-3078
+---
+ drivers/fastboot/Kconfig      |  4 +-
+ drivers/fastboot/fb_command.c | 69 +++++++++++++++++++++++++++++++++++
+ include/fastboot.h            |  2 +
+ 3 files changed, 74 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/fastboot/Kconfig b/drivers/fastboot/Kconfig
+index 3fb8e2a2ea..fd41a744e4 100644
+--- a/drivers/fastboot/Kconfig
++++ b/drivers/fastboot/Kconfig
+@@ -219,11 +219,13 @@ config FASTBOOT_CMD_OEM_BOOTBUS
+ 	  the mmc boot configuration for the selecting eMMC device.
+ 
+ config FASTBOOT_CMD_OEM_FUSE
+-	bool "Enable the 'oem fusegen' command"
++	bool "Enable the 'oem fuse*' commands"
+ 	depends on FASTBOOT_FLASH_MMC && SUPPORT_EMMC_BOOT
+ 	help
+ 	  Add support for the "oem fusegen" command from a client. This command
+ 	  allows to program from 1 to 4 registers into OTP area.
++	  Additionally add support for "oem fusemac" and "oem fusewifi" commands.
++	  These commands allow for programming ETHMAC and WIFIMAC into OTP area.
+ 
+ config FASTBOOT_DEFAULT
+ 	bool "Enable forcing fastboot"
+diff --git a/drivers/fastboot/fb_command.c b/drivers/fastboot/fb_command.c
+index a6c3660fbf..a6110e62a9 100644
+--- a/drivers/fastboot/fb_command.c
++++ b/drivers/fastboot/fb_command.c
+@@ -49,6 +49,9 @@ static void oem_bootbus(char *, char *);
+ #endif
+ #if CONFIG_IS_ENABLED(FASTBOOT_CMD_OEM_FUSE)
+ static void oem_fusegen(char *, char *);
++static void oem_fusewifimac(char *, char *);
++static void oem_fuseethmac(char *, char *);
++static void oem_fusemac(char *, char *, int);
+ #endif
+ 
+ #if CONFIG_IS_ENABLED(FASTBOOT_UUU_SUPPORT)
+@@ -131,6 +134,14 @@ static const struct {
+ 		.command = "oem fusegen",
+ 		.dispatch = oem_fusegen,
+ 	},
++	[FASTBOOT_COMMAND_OEM_FUSEETHMAC] = {
++		.command = "oem fuseethmac",
++		.dispatch = oem_fuseethmac,
++	},
++	[FASTBOOT_COMMAND_OEM_FUSEWIFIMAC] = {
++		.command = "oem fusewifimac",
++		.dispatch = oem_fusewifimac,
++	},
+ #endif
+ #if CONFIG_IS_ENABLED(FASTBOOT_UUU_SUPPORT)
+ 	[FASTBOOT_COMMAND_UCMD] = {
+@@ -621,6 +632,64 @@ exit:
+ 	return;
+ }
+ 
++static void oem_fusewifimac(char *cmd_parameter, char *response)
++{
++	/* WiFi MAC address in upper OTP register 69-70 */
++	oem_fusemac(cmd_parameter, response, 69);
++}
++
++static void oem_fuseethmac(char *cmd_parameter, char *response)
++{
++	/* ETH MAC address in upper OTP register 57-58 */
++	oem_fusemac(cmd_parameter, response, 57);
++}
++
++/**
++ * oem_fusemac() - Execute the OEM fuse property command
++ *
++ * @cmd_parameter: Pointer to command parameter
++ * @response: Pointer to fastboot response buffer
++ * @fuse_address: Integer with register to fuse
++ */
++static void oem_fusemac(char *cmd_parameter, char *response, int fuse_address)
++{
++	char cmdbuf[64];
++	int bank = 0;
++	uint32_t squashed_mac[2];
++	unsigned char* squashed_mac_ptr = (unsigned char*) squashed_mac;
++	char* cmd_copy = NULL;
++	char* token = NULL;
++
++	if (!cmd_parameter) {
++		fastboot_fail("Expected command parameter", response);
++		return;
++	}
++
++	snprintf(cmdbuf, sizeof(cmdbuf), "fuse isempty %d %d 2",
++			bank, fuse_address);
++	printf("Execute: %s\n", cmdbuf);
++
++	/* This is not an error, if fused then go back */
++	if (run_command(cmdbuf, 0))
++		goto exit;
++
++	memset(squashed_mac_ptr, 0, sizeof(squashed_mac));
++	cmd_copy = strdup(cmd_parameter);
++	if (!strncmp(cmd_copy, ":", 1))
++		cmd_copy++;
++	while ((token = strsep(&cmd_parameter, ":"))) {
++		*squashed_mac_ptr++ = simple_strtoul(token, NULL, 16);
++	}
++
++	if (fuse_word(fuse_address, squashed_mac[0]))
++		fastboot_fail("Cannot fuse mac address", response);
++	if (fuse_word(fuse_address + 1, squashed_mac[1]))
++		fastboot_fail("Cannot fuse mac address", response);
++
++exit:
++	fastboot_okay(NULL, response);
++}
++
+ #endif
+ 
+ static void oem_settime(char *cmd_parameter, char *response)
+diff --git a/include/fastboot.h b/include/fastboot.h
+index 941df1244a..11ccb26a70 100644
+--- a/include/fastboot.h
++++ b/include/fastboot.h
+@@ -46,6 +46,8 @@ enum {
+ #endif
+ #if CONFIG_IS_ENABLED(FASTBOOT_CMD_OEM_FUSE)
+ 	FASTBOOT_COMMAND_OEM_FUSEGEN,
++	FASTBOOT_COMMAND_OEM_FUSEETHMAC,
++	FASTBOOT_COMMAND_OEM_FUSEWIFIMAC,
+ #endif
+ #if CONFIG_IS_ENABLED(FASTBOOT_UUU_SUPPORT)
+ 	FASTBOOT_COMMAND_ACMD,
+-- 
+2.40.1

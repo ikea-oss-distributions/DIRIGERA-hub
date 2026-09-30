@@ -1,0 +1,118 @@
+From 88bca977f93c1272ce4acc6f0d53c18cbc525b71 Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@inter.ikea.com>
+Date: Mon, 15 Jun 2026 13:14:19 +0200
+Subject: [PATCH] i
+
+---
+ arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c | 63 ++++++++++++++++++++-
+ include/config_distro_bootcmd.h             |  8 +--
+ 2 files changed, 66 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c b/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
+index d71f83abbad..c6115b09220 100644
+--- a/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
++++ b/arch/arm/mach-stm32mp/stm32mp1/stm32mp15x.c
+@@ -5,6 +5,7 @@
+ 
+ #define LOG_CATEGORY LOGC_ARCH
+ 
++#include <command.h>
+ #include <common.h>
+ #include <env.h>
+ #include <fs.h>
+@@ -641,6 +642,60 @@ static int setup_nowifi_mode(void)
+ 	return 0;
+ }
+ 
++static int setup_nomfi_mode(void)
++{
++	int hwrev;
++
++	hwrev = env_get_hex("board_hwrev", 0x00);
++	if (hwrev >= 0x04) {
++		printf("Enabling no-mfi mode\n");
++		env_set("mfichip", "nomfi");
++	}
++
++	return 0;
++}
++
++static int detect_mfi_chip()
++{
++	int ret;
++	struct udevice *bus, *dev;
++	int found = 0;
++	int busnum;
++	int retries;
++	char envvar[8] = {0};
++	const int MIFI_ADDR = 0x10;
++	const int MAX_BUSNUM = 2;
++
++	for (busnum = 0; busnum < MAX_BUSNUM; busnum++) {
++		ret = uclass_get_device_by_seq(UCLASS_I2C, busnum, &bus);
++		if (ret) {
++			printf("Invalid bus %d: err=%d\n", busnum, ret);
++			return CMD_RET_FAILURE;
++		}
++
++		for (retries = 3; retries > 0; retries--) {
++			ret = dm_i2c_probe(bus, MIFI_ADDR, 0, &dev);
++			if (ret == 0) {
++				found++;
++				sprintf(envvar, "bus%d", busnum);
++				busnum = MAX_BUSNUM;
++				break;
++			}
++			udelay(10000);
++		}
++	}
++
++	if (found) {
++		printf("Detected MFI chip on %s\n", envvar);
++		env_set("mfichip", envvar);
++	} else {
++		pr_err("Failed to detect MFI chip on HWREV 0x%2d board\n",
++				env_get_hex("board_hwrev", 0x00));
++	}
++
++	return 0;
++}
++
+ /* weak function called in arch_misc_init */
+ void stm32mp_misc_init(void)
+ {
+@@ -659,5 +714,11 @@ void stm32mp_misc_init(void)
+ 
+ int last_stage_init(void)
+ {
+-	return setup_nowifi_mode();
++	setup_nowifi_mode();
++	setup_nomfi_mode();
++	// HVREV >= 0x04 does not have MFI chip, earlier revisions
++	// should have MFI chip either on I2C4 or I2C6 busses.
++	if (env_get_hex("board_hwrev", 0x00) < 0x04)
++		detect_mfi_chip();
++	return 0;;
+ }
+diff --git a/include/config_distro_bootcmd.h b/include/config_distro_bootcmd.h
+index 78b4f00f9ed..fd0c2d90aa1 100644
+--- a/include/config_distro_bootcmd.h
++++ b/include/config_distro_bootcmd.h
+@@ -549,11 +549,11 @@
+ 		"if i2c probe 0x52; then "                                \
+ 			"env set rtc_vendor 0x3028;"                          \
+ 		"fi;"                                                     \
+-		"if i2c probe 0x10; then "                                \
+-			"env set hw_conf ${board_hwrev};"                     \
+-		"else "                                                   \
++		"if test ${mfichip} = bus1; then "                        \
+ 			"env set hw_conf 1;"                                  \
+-		"fi;"                                                     \
++		"else "                                                   \
++			"env set hw_conf ${board_hwrev}; "                    \
++		"fi; "                                                    \
+ 		"env set bootargs "                                       \
+ 			"root=/dev/mmcblk${devnum}p${rootpart} "              \
+ 			"rootwait ro "                                        \
+-- 
+2.40.1

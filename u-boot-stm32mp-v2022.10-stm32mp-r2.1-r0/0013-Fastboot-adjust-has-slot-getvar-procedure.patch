@@ -1,0 +1,42 @@
+From 66255bdd5cee2ce5d518c961f29f36d6a5d37a27 Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@inter.ikea.com>
+Date: Wed, 31 Jul 2024 18:16:21 +0200
+Subject: [PATCH] Fastboot adjust has-slot getvar procedure
+
+Drop default _a | _b partition indexing schema.
+---
+ drivers/fastboot/fb_getvar.c | 14 --------------
+ 1 file changed, 14 deletions(-)
+
+diff --git a/drivers/fastboot/fb_getvar.c b/drivers/fastboot/fb_getvar.c
+index 8a0b58555e..98df37762d 100644
+--- a/drivers/fastboot/fb_getvar.c
++++ b/drivers/fastboot/fb_getvar.c
+@@ -204,25 +204,11 @@ static void getvar_current_slot(char *var_parameter, char *response)
+ #if CONFIG_IS_ENABLED(FASTBOOT_FLASH)
+ static void getvar_has_slot(char *part_name, char *response)
+ {
+-	char part_name_wslot[PART_NAME_LEN];
+-	size_t len;
+ 	int r;
+ 
+ 	if (!part_name || part_name[0] == '\0')
+ 		goto fail;
+ 
+-	/* part_name_wslot = part_name + "_a" */
+-	len = strlcpy(part_name_wslot, part_name, PART_NAME_LEN - 3);
+-	if (len > PART_NAME_LEN - 3)
+-		goto fail;
+-	strcat(part_name_wslot, "_a");
+-
+-	r = getvar_get_part_info(part_name_wslot, response, NULL);
+-	if (r >= 0) {
+-		fastboot_okay("yes", response); /* part exists and slotted */
+-		return;
+-	}
+-
+ 	r = getvar_get_part_info(part_name, response, NULL);
+ 	if (r >= 0)
+ 		fastboot_okay("no", response); /* part exists but not slotted */
+-- 
+2.40.1

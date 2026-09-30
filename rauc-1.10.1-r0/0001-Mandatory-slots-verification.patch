@@ -1,0 +1,174 @@
+From 918893935c70647fd3dab538a9ccd01680eb42ed Mon Sep 17 00:00:00 2001
+From: Michal Frynas <michal.frynas@sigma.se>
+Date: Mon, 9 Nov 2020 19:39:56 +0100
+Subject: [PATCH] Mandatory slots verification
+
+---
+ include/config_file.h |  1 +
+ include/manifest.h    | 16 +++++++++++++
+ src/config_file.c     |  9 ++++++++
+ src/install.c         | 11 ++++++++-
+ src/manifest.c        | 56 +++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 92 insertions(+), 1 deletion(-)
+
+diff --git a/include/config_file.h b/include/config_file.h
+index 47146f5..bd20715 100644
+--- a/include/config_file.h
++++ b/include/config_file.h
+@@ -56,6 +56,7 @@ typedef struct {
+ 	gboolean activate_installed;
+ 	gchar *data_directory;
+ 	gchar *statusfile_path;
++	gchar *mandatory_slots;
+ 	gchar *keyring_path;
+ 	gchar *keyring_directory;
+ 	gboolean keyring_allow_partial_chain;
+diff --git a/include/manifest.h b/include/manifest.h
+index 33b0c6d..9a60d60 100644
+--- a/include/manifest.h
++++ b/include/manifest.h
+@@ -13,6 +13,7 @@ GQuark r_manifest_error_quark(void);
+ #define R_MANIFEST_PARSE_ERROR		3
+ #define R_MANIFEST_EMPTY_STRING		4
+ #define R_MANIFEST_CHECK_ERROR		5
++#define R_MANIFEST_ERROR_MANDATORY_SLOTS	6
+ 
+ typedef struct {
+ 	gboolean install_check;
+@@ -191,6 +192,21 @@ G_GNUC_WARN_UNUSED_RESULT;
+ GVariant *r_manifest_to_dict(const RaucManifest *manifest)
+ G_GNUC_WARN_UNUSED_RESULT;
+ 
++/**
++ * Loads and verifies manifest in directory.
++ *
++ * The manifest itself must be named 'manifest.raucm'.
++ * An optional signature file must be named 'manifest.raucm.sig'
++ *
++ * @param output Returns newly allocated manifest if RaucManifest pointerpointer
++ *        is provided.
++ *        If output is NULL, manifest will be freed an nothing returned.
++ * @param error return location for a GError, or NULL
++ *
++ * @return TRUE on success, FALSE if an error occurred
++ */
++gboolean verify_manifest(RaucManifest *manifest, GError **error);
++
+ /**
+  * Frees a rauc image
+  */
+diff --git a/src/config_file.c b/src/config_file.c
+index db083db..51c0d48 100644
+--- a/src/config_file.c
++++ b/src/config_file.c
+@@ -693,6 +693,15 @@ gboolean load_config(const gchar *filename, RaucConfig **config, GError **error)
+ 	}
+ 	g_key_file_remove_key(key_file, "system", "perform-pre-check", NULL);
+ 
++	c->mandatory_slots = key_file_consume_string(key_file, "system", "mandatoryslots", &ierror);
++	if (g_error_matches(ierror, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_KEY_NOT_FOUND)) {
++		c->mandatory_slots = NULL;
++		g_clear_error(&ierror);
++	} else if (ierror) {
++		g_propagate_error(error, ierror);
++		return FALSE;
++	}
++
+ 	if (!check_remaining_keys(key_file, "system", &ierror)) {
+ 		g_propagate_error(error, ierror);
+ 		return FALSE;
+diff --git a/src/install.c b/src/install.c
+index 0b5a359..d64de13 100644
+--- a/src/install.c
++++ b/src/install.c
+@@ -1176,7 +1176,7 @@ gboolean do_install_bundle(RaucInstallArgs *args, GError **error)
+ 	if (!args->transaction)
+ 		args->transaction = g_uuid_string_random();
+ 
+-	r_context_begin_step("do_install_bundle", "Installing", 10);
++	r_context_begin_step("do_install_bundle", "Installing", 11);
+ 
+ 	g_message("Installation %s started", args->transaction);
+ 
+@@ -1214,6 +1214,15 @@ gboolean do_install_bundle(RaucInstallArgs *args, GError **error)
+ 
+ 	r_context()->install_info->mounted_bundle = bundle;
+ 
++	res = verify_manifest(bundle->manifest, &ierror);
++	if (!res) {
++		g_propagate_prefixed_error(
++				error,
++				ierror,
++				"Failed manifest verification: ");
++		goto umount;
++	}
++
+ 	target_group = determine_target_install_group();
+ 	if (!target_group) {
+ 		g_set_error_literal(error, R_INSTALL_ERROR, R_INSTALL_ERROR_TARGET_GROUP, "Could not determine target group");
+diff --git a/src/manifest.c b/src/manifest.c
+index e945af4..73aee4d 100644
+--- a/src/manifest.c
++++ b/src/manifest.c
+@@ -985,3 +985,59 @@ gboolean sync_manifest_with_contentdir(RaucManifest *manifest, const gchar *dir,
+ 
+ 	return update_manifest_checksums(manifest, dir, error);
+ }
++
++gboolean verify_manifest(RaucManifest *manifest, GError **error)
++{
++	gboolean res = FALSE;
++	gchar** mandatory_slots;
++	gchar *missing_slots = NULL;
++
++	g_assert_nonnull(manifest);
++	g_assert_nonnull(r_context()->config);
++
++	r_context_begin_step("verifying_manifest", "Verifying manifest", 0);
++
++	if (r_context()->config->mandatory_slots == NULL) {
++		res = TRUE;
++		goto out;
++	}
++
++	mandatory_slots = g_strsplit(r_context()->config->mandatory_slots, " ", 0);
++	if (mandatory_slots == NULL || g_strv_length(mandatory_slots) < 1) {
++		g_strfreev(mandatory_slots);
++		goto out;
++	}
++
++	for (gchar **slot_name = mandatory_slots; *slot_name; slot_name++) {
++		gboolean found = FALSE;
++		for (GList *elem = manifest->images; elem != NULL; elem = elem->next) {
++			RaucImage *image = elem->data;
++			if (g_strcmp0(image->slotclass, *slot_name) == 0) {
++				found = TRUE;
++				break;
++			}
++		}
++		if (!found) {
++			if (missing_slots) {
++				missing_slots = g_strconcat(missing_slots, " ", *slot_name, NULL);
++			}
++			else {
++				missing_slots = g_strdup(*slot_name);
++			}
++		}
++	}
++
++	g_strfreev(mandatory_slots);
++
++	if (missing_slots) {
++		g_set_error(error, R_MANIFEST_ERROR, R_MANIFEST_ERROR_MANDATORY_SLOTS,
++			"Missing mandatory slots: %s", missing_slots);
++		goto out;
++	}
++
++	res = TRUE;
++
++out:
++	r_context_end_step("verifying_manifest", res);
++	return res;
++}
+-- 
+2.27.0

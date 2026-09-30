@@ -1,0 +1,30 @@
+From 4788631fd9b72ce2f0f8b388a2267c1fa01b2d40 Mon Sep 17 00:00:00 2001
+From: avishad verma <avishad.verma@infineon.com>
+Date: Fri, 25 Nov 2022 03:07:16 -0600
+Subject: [PATCH 273/312] brcmfmac: Update D2H Validation Done Timeout.
+
+Increasing the timeout to accomadate validation of Firmware with bigger
+size and RSA length.
+
+Signed-off-by: avishad verma <avishad.verma@infineon.com>
+---
+ drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
+index 87d20441baaa..589b09cb77c3 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
+@@ -258,8 +258,7 @@ struct sbsocramregs {
+ #define BRCMF_BLHS_D2H_READY_TIMEOUT			100	/* msec */
+ #define BRCMF_BLHS_D2H_TRXHDR_PARSE_DONE_TIMEOUT	50	/* msec */
+ 
+-//TODO: original value is 450, check if need assign to specific chip or not.
+-#define BRCMF_BLHS_D2H_VALDN_DONE_TIMEOUT		250	/* msec */
++#define BRCMF_BLHS_D2H_VALDN_DONE_TIMEOUT		450	/* msec */
+ #define BRCMF_BLHS_D2H_MV_NVRAM_DONE_TIMEOUT		(100)	/* msec */
+ #define BRCMF_BLHS_D2H_BP_CLK_DISABLE_REQ_TIMEOUT	(5 * 1000)	/* msec */
+ 
+-- 
+2.17.1
+
