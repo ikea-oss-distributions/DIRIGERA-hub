@@ -1,2 +1,0 @@
-0001-tests-CMakeLists.txt-do-not-search-ssh-sshd-commands.patch -p1
-0001-libgcrypt.c-Fix-prototype-of-des3_encrypt-des3_decry.patch -p1

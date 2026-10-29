@@ -1,6 +1,0 @@
-initscript.patch -p1
-0001-Fix-opening-etc-resolv.conf-error.patch -p1
-handle-hup.patch -p1
-local-ping.patch -p1
-invalid-service.patch -p1
-0001-Align-host-name-TTL-with-default-TTL.patch -p1

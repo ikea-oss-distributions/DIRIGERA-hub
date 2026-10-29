@@ -1,4 +1,0 @@
-libpam-xtests.patch -p1
-0001-run-xtests.sh-check-whether-files-exist.patch -p1
-CVE-2022-28321-0002.patch -p1
-0001-pam_motd-do-not-rely-on-all-filesystems-providing-a-.patch -p1
