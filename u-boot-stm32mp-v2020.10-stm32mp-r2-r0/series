@@ -60,3 +60,4 @@
 0045-Re-enable-boot-count-in-TAMP-if-.bootcount_enable-ex.patch -p1
 0046-add-getvar-for-reading-mac-addresses.patch -p1
 0047-MFI-chip-detection.patch -p1
+0048-CVE-2026-46728.patch -p1
